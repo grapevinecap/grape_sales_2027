@@ -18,6 +18,7 @@
     https://cdnjs.cloudflare.com;
   font-src https://fonts.gstatic.com;
   connect-src
+    'self'
     https://graph.microsoft.com
     https://login.microsoftonline.com
     https://login.microsoft.com
@@ -34,7 +35,7 @@
 ">
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
 <meta name="referrer" content="no-referrer">
-<title>Kylix Vineyards — 2027 Grape Sales Dashboard</title>
+<title>Kylix Vineyards — Sales Dashboard</title>
 <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,300;1,400&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" crossorigin="anonymous"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" crossorigin="anonymous">
@@ -974,11 +975,14 @@ body.sidebar-open {
 
   /* When filters is open, hide the entire Widgets and Charts groups */
   .sidebar.filters-open #section-group-widgets,
-  .sidebar.filters-open #section-group-charts {
+  .sidebar.filters-open #section-group-charts,
+  .sidebar.filters-open #section-group-bk-widgets,
+  .sidebar.filters-open #section-group-bk-charts {
     display: none;
   }
   /* Remove the Filters section-head top border/margin when it's the first item */
-  .sidebar.filters-open [onclick="toggleSection('filters')"] {
+  .sidebar.filters-open [onclick="toggleSection('filters')"],
+  .sidebar.filters-open [onclick="bkToggleSection('filters')"] {
     border-top: none;
     margin-top: 0;
     padding-top: 0;
@@ -1143,6 +1147,39 @@ body.sidebar-open {
   white-space: nowrap;
 }
 .map-extent-btn:hover { background: #f4f4f4; }
+
+/* ══════════ GRAPES | BULK ══════════ */
+.mode-tabs { display: flex; gap: 4px; background: var(--parchment2); border-radius: 20px; padding: 3px; }
+.mode-tab {
+  font-family: 'Cormorant Garamond', serif; font-size: 14px; font-weight: 600;
+  letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 4px 16px; cursor: pointer; border: none; border-radius: 16px;
+  background: transparent; color: var(--dust); transition: all 0.15s;
+}
+.mode-tab:hover:not(.active) { color: var(--wine); }
+.mode-tab.active { background: var(--wine); color: var(--cream); }
+.side-pane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.side-pane.side-hidden { display: none; }
+/* bulk sidebar sections (mirror the grape ones) */
+#section-bk-widgets.open { max-height: 200px; opacity: 1; overflow-y: auto; flex-shrink: 0; }
+#section-bk-charts.open  { max-height: 260px; opacity: 1; overflow-y: auto; flex-shrink: 0; }
+#section-bk-filters.open { flex: 1; max-height: none !important; opacity: 1; overflow-y: auto; display: flex; flex-direction: column; }
+.bk-cl { display: flex !important; }
+.bk-cl label { padding: 5px 6px; min-height: 0; font-size: 10px; gap: 8px; }
+.bk-cl input[type="checkbox"] { width: 13px; height: 13px; }
+/* bulk main */
+.bk-status { font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: 0.04em; color: var(--dust);
+  background: var(--parchment); border-left: 3px solid var(--dust); border-radius: 2px; padding: 7px 10px; margin-bottom: 14px; }
+.bk-status.ok { border-left-color: var(--sage); }
+.bk-status.warn { border-left-color: var(--gold); }
+#bk-chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+#bk-chart-grid .chart-slot { min-width: 0; }
+#bk-chart-grid .chart-slot.slot-hidden { display: none; }
+#bk-kpi-grid .kpi-val { font-size: 26px; }
+tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); border-top: 2px solid var(--border); white-space: nowrap; font-size: 10px; }
+.p-alloc { background: #d1fae5; color: #065f46; }
+.p-partial { background: #fef3c7; color: #92400e; }
+.p-unalloc { background: #fee2e2; color: #991b1b; }
 </style>
 </head>
 <body>
@@ -1155,7 +1192,7 @@ body.sidebar-open {
 <!-- LOADING OVERLAY -->
 <div id="loading-overlay">
   <div class="loading-logo">Kylix Vineyards</div>
-  <div class="loading-sub">2027 Grape Sales Dashboard</div>
+  <div class="loading-sub">Sales Dashboard</div>
   <div class="loading-dot-wrap" id="load-dots">
     <div class="loading-dot"></div>
     <div class="loading-dot"></div>
@@ -1174,12 +1211,12 @@ body.sidebar-open {
       <span></span><span></span><span></span>
     </button>
     <div>
-      <h1>Grape Sales Dashboard</h1>
+      <h1>Sales Dashboard</h1>
       <div class="subtitle">2027 Vintage</div>
     </div>
   </div>
   <div class="header-right">
-    <div class="live-badge"><span class="live-dot"></span>Live · SharePoint<span id="live-file"></span></div>
+    <div class="live-badge"><span class="live-dot"></span><span id="live-src">Live · SharePoint</span><span id="live-file"></span></div>
     <div class="sync-time" id="sync-time">—</div>
     <button class="refresh-btn" id="refresh-btn" onclick="refreshData()"><span class="refresh-icon">↺</span> <span class="refresh-label">Refresh</span></button>
   </div>
@@ -1192,12 +1229,16 @@ body.sidebar-open {
   <!-- SIDEBAR -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-head">
-      <span>Customize</span>
+      <div class="mode-tabs" role="tablist">
+        <button class="mode-tab active" id="mode-btn-grapes" role="tab" onclick="setMode('grapes')">Grapes</button>
+        <button class="mode-tab" id="mode-btn-bulk" role="tab" onclick="setMode('bulk')">Bulk</button>
+      </div>
       <button class="hamburger hamburger-fixed" id="hamburger-fixed" onclick="toggleMobileSidebar()" aria-label="Close filters">
         <span></span><span></span><span></span>
       </button>
     </div>
 
+    <div class="side-pane" id="side-grapes">
     <!-- Collapsible: Widgets (collapsed by default) -->
     <div id="section-group-widgets">
     <div class="sidebar-section-head collapsible-head" onclick="toggleSection('widgets')" style="border-top:none;">
@@ -1319,11 +1360,54 @@ body.sidebar-open {
       </div>
 
     </div>
+    </div><!-- /#side-grapes -->
+
+    <!-- ═════════ BULK SIDEBAR ═════════ -->
+    <div class="side-pane side-hidden" id="side-bulk">
+      <div id="section-group-bk-widgets">
+        <div class="sidebar-section-head collapsible-head" onclick="bkToggleSection('widgets')" style="border-top:none;">
+          <span>Widgets</span><span class="collapse-arrow" id="arrow-bk-widgets">▲</span>
+        </div>
+        <div class="collapsible-body" id="section-bk-widgets">
+          <button class="vis-btn" id="bk-vis-kpi-gal"     onclick="bkToggleWidget('gal')"><span class="vis-dot"></span>Total Gallons</button>
+          <button class="vis-btn" id="bk-vis-kpi-book"    onclick="bkToggleWidget('book')"><span class="vis-dot"></span>Book Value</button>
+          <button class="vis-btn" id="bk-vis-kpi-fmv"     onclick="bkToggleWidget('fmv')"><span class="vis-dot"></span>Fair Market Value</button>
+          <button class="vis-btn" id="bk-vis-kpi-unalloc" onclick="bkToggleWidget('unalloc')"><span class="vis-dot"></span>Unallocated Gallons</button>
+          <button class="vis-btn" id="bk-vis-kpi-cpg"     onclick="bkToggleWidget('cpg')"><span class="vis-dot"></span>Wtd. Avg Cost $/Gal</button>
+        </div>
+      </div>
+      <div id="section-group-bk-charts">
+        <div class="sidebar-section-head collapsible-head" onclick="bkToggleSection('charts')">
+          <span>Charts</span><span class="collapse-arrow" id="arrow-bk-charts">▲</span>
+        </div>
+        <div class="collapsible-body" id="section-bk-charts">
+          <button class="vis-btn" id="bk-vis-vint"  onclick="bkToggleChart('vint')"><span class="vis-dot"></span>Gallons by Vintage</button>
+          <button class="vis-btn" id="bk-vis-donut" onclick="bkToggleChart('donut')"><span class="vis-dot"></span>Gallons by Type</button>
+          <button class="vis-btn" id="bk-vis-var"   onclick="bkToggleChart('var')"><span class="vis-dot"></span>By Variety</button>
+          <button class="vis-btn" id="bk-vis-loc"   onclick="bkToggleChart('loc')"><span class="vis-dot"></span>By Location</button>
+          <button class="vis-btn" id="bk-vis-prog"  onclick="bkToggleChart('prog')"><span class="vis-dot"></span>% Allocated by Variety</button>
+          <button class="vis-btn" id="bk-vis-cpg"   onclick="bkToggleChart('cpg')"><span class="vis-dot"></span>$/Gal by Variety</button>
+          <button class="vis-btn" id="bk-vis-reg"   onclick="bkToggleChart('reg')"><span class="vis-dot"></span>By Region</button>
+        </div>
+      </div>
+      <div class="sidebar-section-head collapsible-head" onclick="bkToggleSection('filters')">
+        <span>Filters</span>
+        <div style="display:flex;align-items:center;gap:0;">
+          <button class="reset-btn-inline" onclick="event.stopPropagation();bkReset();">↺ Reset</button>
+          <span style="display:inline-block;width:14px;"></span>
+          <span class="collapse-arrow" id="arrow-bk-filters">▲</span>
+        </div>
+      </div>
+      <div class="collapsible-body" id="section-bk-filters">
+        <div id="bk-filter-list"></div>
+      </div>
+    </div><!-- /#side-bulk -->
   </aside>
 
   <!-- MAIN COLUMN: content + footer, scrolls independently -->
   <div class="main-col">
   <main class="content" id="main-content">
+    <div id="pane-grapes">
 
     <!-- TAB SWITCHER -->
     <div class="view-tabs">
@@ -1552,11 +1636,164 @@ body.sidebar-open {
         </div>
       </div>
     </div>
+    </div><!-- /#pane-grapes -->
+
+    <!-- ═════════ BULK PANE ═════════ -->
+    <div id="pane-bulk" style="display:none">
+      <div class="bk-status" id="bk-status">Loading bulk wine data…</div>
+      <div class="kpi-grid" id="bk-kpi-grid">
+      <div class="kpi bk-kpi" id="bk-kpi-gal">
+        <div class="kpi-lbl">Total Gallons</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-gal">—</div>
+          <div class="kpi-breakdown" id="bk-k-gal-breakdown"></div>
+        </div>
+      </div>
+      <div class="kpi bk-kpi k-gold" id="bk-kpi-book">
+        <div class="kpi-lbl">Book Value</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-book">—</div>
+          <div class="kpi-breakdown" id="bk-k-book-breakdown"></div>
+        </div>
+      </div>
+      <div class="kpi bk-kpi k-sage" id="bk-kpi-fmv">
+        <div class="kpi-lbl">Fair Market Value</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-fmv">—</div>
+          <div class="kpi-breakdown" id="bk-k-fmv-breakdown"></div>
+        </div>
+      </div>
+      <div class="kpi bk-kpi k-dust" id="bk-kpi-unalloc">
+        <div class="kpi-lbl">Unallocated Gallons</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-unalloc">—</div>
+          <div class="kpi-breakdown" id="bk-k-unalloc-breakdown"></div>
+        </div>
+      </div>
+      <div class="kpi bk-kpi k-wine2" id="bk-kpi-cpg">
+        <div class="kpi-lbl">Wtd. Avg Cost $/Gal</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-cpg">—</div>
+          <div class="kpi-breakdown" id="bk-k-cpg-breakdown"></div>
+        </div>
+      </div>
+      </div>
+      <div id="bk-chart-grid">
+      <div class="chart-slot" id="bk-slot-vint">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-vint-title">Gallons by Vintage</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-vint-gal" onclick="bkSetToggle('vint','gal')">Gallons</button><button class="tog" id="bk-tog-vint-book" onclick="bkSetToggle('vint','book')">Book $</button><button class="tog" id="bk-tog-vint-fmv" onclick="bkSetToggle('vint','fmv')">FMV $</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-vint"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-donut">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-donut-title">Gallons by Beverage Type</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-donut-bev" onclick="bkSetToggle('donut','bev')">Beverage</button><button class="tog" id="bk-tog-donut-vtype" onclick="bkSetToggle('donut','vtype')">Vessel</button><button class="tog" id="bk-tog-donut-prog" onclick="bkSetToggle('donut','prog')">Program</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-donut"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-var">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-var-title">Gallons by Variety</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-var-gal" onclick="bkSetToggle('var','gal')">Gallons</button><button class="tog" id="bk-tog-var-book" onclick="bkSetToggle('var','book')">Book $</button><button class="tog" id="bk-tog-var-fmv" onclick="bkSetToggle('var','fmv')">FMV $</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-var"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-loc">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-loc-title">Gallons by Location</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-loc-gal" onclick="bkSetToggle('loc','gal')">Gallons</button><button class="tog" id="bk-tog-loc-book" onclick="bkSetToggle('loc','book')">Book $</button></div>
+          </div>
+          <div class="card-body">
+            <div class="rev-list" id="bk-loc-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-prog">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-prog-title">% Allocated by Variety</div>
+            
+          </div>
+          <div class="card-body">
+            <div class="prog-list" id="bk-prog-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-cpg">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-cpg-title">Wtd. Avg Cost $/Gal by Variety</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-cpg-cost" onclick="bkSetToggle('cpg','cost')">Cost</button><button class="tog" id="bk-tog-cpg-fmv" onclick="bkSetToggle('cpg','fmv')">FMV</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-cpg"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-reg">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-reg-title">Gallons by Region</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-reg-gal" onclick="bkSetToggle('reg','gal')">Gallons</button><button class="tog" id="bk-tog-reg-book" onclick="bkSetToggle('reg','book')">Book $</button><button class="tog" id="bk-tog-reg-fmv" onclick="bkSetToggle('reg','fmv')">FMV $</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-reg"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      </div>
+      <div class="row1">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">Vessel Detail</div>
+            <div class="card-badge" id="bk-tbl-badge">— Vessels</div>
+          </div>
+          <div class="card-body" style="padding:0">
+            <div class="tbl-wrap">
+              <table>
+                <thead id="bk-tbl-head"></thead>
+                <tbody id="bk-tbl-body"></tbody>
+                <tfoot id="bk-tbl-foot"></tfoot>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div><!-- /#pane-bulk -->
 
   </main>
   <footer>
-    <span>Kylix Vineyards · 2027 Grape Sales Database · SharePoint Live</span>
-    <span>Showing <span class="footer-count" id="footer-count">—</span> records</span>
+    <span id="footer-text">Kylix Vineyards · 2027 Grape Sales Database · SharePoint Live</span>
+    <span>Showing <span class="footer-count" id="footer-count">—</span> <span id="footer-label">records</span></span>
   </footer>
   </div><!-- /.main-col -->
 </div><!-- /.app-body -->
@@ -2510,7 +2747,7 @@ function initDragDrop() {
 // KPI TEXT SCALING
 // ═══════════════════════════════════════════════════════════
 function scaleKpiText() {
-  const kpis = document.querySelectorAll('.kpi:not([style*="display: none"])');
+  const kpis = document.querySelectorAll('.kpi:not(.bk-kpi):not([style*="display: none"])');
   kpis.forEach(kpi => {
     const kpiH = kpi.offsetHeight;
     if (kpiH < 20) return;
@@ -3179,6 +3416,7 @@ async function loadData() {
 }
 
 async function refreshData() {
+  if (typeof currentMode !== 'undefined' && currentMode === 'bulk') return bkRefresh();
   const btn = document.getElementById('refresh-btn');
   const label = btn?.querySelector('.refresh-label');
 
@@ -3986,6 +4224,650 @@ loadData();
 
 // Auto-refresh every 15 minutes
 setInterval(refreshData, 15 * 60 * 1000);
+</script>
+<script>
+const BULK_SNAPSHOT = {"pulledAt":"2026-12-10T08:50:46","cols":["vessel","vtype","winery","batchId","batch","desc","vintage","variety","region","subRegion","program","grading","location","pstate","gal","capacity","ullage","owner","taxState","taxClass","bond","cost","bev","allocProducts"],"rows":[["SWDMY15","TANK","SVP Winery, LLC","14564","NVSWWPURCON2602","Non Vintage Mega Purple  Concentrate","NV","Red Wine","California","","CONCENTRATE","","SWW Virtual","CONC",6.0,100000.0,99994.0,"GLM Grapevine Land Mgmt","BONDED","Concentrate","SVP Winery",760.34,"Concentrate",""],["SWBL007","TANK","SVP Winery, LLC","10273","NVSWWSYPSOPORT-BOT","Non-Vintage Syrah Port Paso Robles","NV","Syrah","Paso Robles","","BOTTLING","$15.00","SWW BRL 1","PORT",236.0,50000.0,49764.0,"GLM Grapevine Land Mgmt","BONDED","16 to 21%","SVP Winery",188.4498,"Red","SVP Port Bottling Components(236.0gal)"],["SWBL001","TANK","SVP Winery, LLC","98","20SWWSYPSO01-PORT","2020 Syrah Paso Robles - Port","2020","Syrah","Paso Robles","","BOTTLING","$15.00","SWW BRL 1","PORT",413.0,50000.0,49587.0,"GLM Purchased (GLP)","BONDED","16 to 21%","SVP Winery",101.2546,"Red","SVP Port Bottling Components(413.0gal)"],["SWBL004","TANK","SVP Winery, LLC","107","21SWWSYPSO01-PORT","2021 Syrah Paso Robles - Port","2021","Syrah","Paso Robles","","BOTTLING","$15.00","SWW BRL 1","PORT",295.0,50000.0,49705.0,"GLM Purchased (GLP)","BONDED","16 to 21%","SVP Winery",92.4219,"Red","SVP Port Bottling Components(295.0gal)"],["SWBL013","TANK","SVP Winery, LLC","7628","24SWWSYPSO02-PORT","2024 Syrah Port Paso Robles","2024","Syrah","Paso Robles","","PORT - SPOT","$15.00","SWW BRL 1","PORT",1534.0,50000.0,48466.0,"GLM Grapevine Land Mgmt","BONDED","16 to 21%","SVP Winery",3357.0535,"Red","SVP Port Bottling Components(884.999575015gal)"],["SWBL019","TANK","SVP Winery, LLC","2186","23SWWSYPSO-PORT","2023 Syrah Paso Robles Port","2023","Syrah","Paso Robles","","PORT - SPOT","$15.00","SWW BRL 1","PORT",1062.0,50000.0,48938.0,"GLM Grapevine Land Mgmt","BONDED","16 to 21%","SVP Winery",1433.8024,"Red","SVP Port Bottling Components(766.999631679gal)"],["SWBL003","TANK","SVP Winery, LLC","10253","23SWWPNRSC01B","2023 Rancho Sanja Cota Pinot Noir","2023","Pinot Noir","Santa Ynez Valley","","2023 GLM SPOT","$0.00","SWW BRL 1","WINE - R1",708.0,50000.0,49292.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",120.828,"Red",""],["SWBL006","TANK","SVP Winery, LLC","17013","26SWWPNSYV01/2-A","2026 Pinot Noir Santa Ynez Valley (RSC)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT - ART","","SWW BRL 1","WINE",118.0,50000.0,49882.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",511.9059,"Red",""],["SWPT1","TANK","SVP Winery, LLC","16310","25SWWSBPSO20","2025 Sauvignon Blanc Paso Robles","2025","Sauvignon Blanc","Paso Robles","Paso Robles","2025 SB PSO - GLM CC - SPOT","$6.00","SWW North Pad Tank Farm","WINE - R2",100.0,355.0,255.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",311.11,"White",""],["SWBL005","TANK","SVP Winery, LLC","13081","25SWWCSPSO27-DCV","2025 Cabernet Sauvignon (DCV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW BRL 1","WINE - CEN - POL",1652.0,50000.0,48348.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",419018.1691,"Red",""],["SWBL034","TANK","SVP Winery, LLC","14617","25SWWPNRSC048","2025 Pinot Noir Rancho Sanja Cota","2025","Pinot Noir","Santa Ynez Valley","Paso Robles","2025 PN SYV - GLM CC - SPOT","$6.00","SWW BRL 1","WINE - R1",3068.0,50000.0,46932.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",10890.3044,"Red",""],["SWBL029","TANK","SVP Winery, LLC","13908","25SWWCFPSO135","2025 Cabernet Franc (GFV) Paso Robles","2025","Cabernet Franc","Paso Robles","","BOTTLING","$8.00","SWW BRL 1","WINE - R1",177.0,50000.0,49823.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",2006.5892,"Red","All Labels - Cabernet Sauvignon Bottling(176.999853282gal)"],["SWBL002","TANK","SVP Winery, LLC","14230","25SWWRBCAL01-BCV","2025  Red Velvet Blend - Barons Creek","2025","Red Wine","California","","2025 GLM CC - SOLD","$8.00","SWW BRL 1","XFLOW",1947.0,50000.0,48053.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",21372.2353,"Red","Barons Creek Velvet Blend(1946.999065032gal)"],["SWBL010","TANK","SVP Winery, LLC","13790","25SWWMEPSO03A","2025 Merlot Paso Robles","2025","Merlot","Paso Robles","Paso Robles","BOTTLING","$7.50","SWW BRL 1","WINE - R1",1593.0,50000.0,48407.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",12488.2377,"Red","All Labels - Merlot Bottling(1592.999235494gal)"],["SWBL035","TANK","SVP Winery, LLC","14764","25SWWCSPSO17B","2025 Cabernet Sauvignon Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","BOTTLING","$8.00","SWW BRL 1","WINE - CEN - POL",7316.0,50000.0,42684.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",63040.6774,"Red","All Labels - Cabernet Sauvignon Bottling(5899.998583382gal)"],["SWBL028","TANK","SVP Winery, LLC","14046","25SWWCSPSO35A","2025 Cabernet Sauvignon Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","BOTTLING","$8.00","SWW BRL 1","WINE - ON OAK",2950.0,50000.0,47050.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",28776.9072,"Red","All Labels - Cabernet Sauvignon Bottling(2949.998583382gal)"],["SWBL024","TANK","SVP Winery, LLC","14135","25SWWCSPSO27-DCV-B","2025 Cabernet Sauvignon (DCV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW BRL 1","WINE - ON OAK",3658.0,50000.0,46342.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",31928.3158,"Red",""],["SWBL026","TANK","SVP Winery, LLC","13985","25SWWCSPSO27-DCV-A","2025 Cabernet Sauvignon (DCV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","BOTTLING","$8.00","SWW BRL 1","WINE - ON OAK",3009.0,50000.0,46991.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",25792.7871,"Red","All Labels - Cabernet Sauvignon Bottling(3009.0gal)"],["SW421","TANK","SVP Winery, LLC","11760","25SWWMEPSO02","2025 Merlot Paso Robles","2025","Merlot","Paso Robles","Paso Robles","2025 ME PSO - GLM CC - SPOT","$7.50","SWW North Pad Tank Farm","WINE - CEN - POL",48570.0,50838.0,2268.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",226946.7932,"Red",""],["SWBL009","TANK","SVP Winery, LLC","11871","25SWWSYPSO02-PORT","2025 Syrah Port Paso Robles","2025","Syrah","Paso Robles","Paso Robles","2025 SY PORT - GLM CC - SPOT","$15.00","SWW BRL 1","WINE - ON OAK",5369.0,50000.0,44631.0,"GLM Grapevine Land Mgmt","BONDED","16 to 21%","SVP Winery",37582.5592,"Red","SVP Port Bottling Components(1002.99951835gal)"],["SWPT7","TANK","SVP Winery, LLC","17799","25SWWSYPSO02B-PORT","2025 Syrah Port Paso Robles","2025","Syrah","Paso Robles","Paso Robles","2025 SY PORT - GLM CC - SPOT","$15.00","SWW North Pad Tank Farm","WINE - ON OAK",45.0,330.0,285.0,"GLM Grapevine Land Mgmt","BONDED","16 to 21%","SVP Winery",314.9963,"Red",""],["SWBL008","TANK","SVP Winery, LLC","16759","26SWWCSPSO06-DCV","2026 Cabernet Sauvignon Paso Robles - DCV","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW BRL 1","MLF-BBL",2832.0,50000.0,47168.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","SVP Winery",18297.3625,"Red",""],["SW302","TANK","SVP Winery, LLC","13380","25SWWCSPSO31","2025 Cabernet Sauvignon (GFV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",27352.0,27352.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",210396.1103,"Red",""],["SW120","TANK","SVP Winery, LLC","14131","25SWWCSPSO31A","2025 Cabernet Sauvignon (GFV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",12725.0,15349.0,2624.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",97882.9486,"Red",""],["SWDMY16","TANK","SVP Winery, LLC","17796","NVSWWPURCON2603","Non Vintage Mega Purple  Concentrate","NV","Red Wine","California","","CONCENTRATE","","SWW Virtual","CONC",12.0,100000.0,99988.0,"GLM Grapevine Land Mgmt","BONDED","Concentrate","SVP Winery",1465.83,"Concentrate",""],["SW108","TANK","SVP Winery, LLC","16378","26SWWSBPSO03","2026 Sauvignon Blanc Paso Robles","2026","Sauvignon Blanc","Paso Robles","","2026 SB PSO - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R2",15490.0,15490.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",45054.3359,"White","Bozzano SB PSO(14799.992892899gal)"],["SW413","TANK","SVP Winery, LLC","17349","26SWWCSPSO25","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R1",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",255170.1299,"Red",""],["SW414","TANK","SVP Winery, LLC","16567","26SWWCSPSO04","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT - DEUTSCH","","SWW North Pad Tank Farm","WINE - R1",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",221893.0559,"Red",""],["SW420","TANK","SVP Winery, LLC","16566","26SWWCSPSO03","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT - DEUTSCH","","SWW North Pad Tank Farm","WINE - R1",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",309264.0357,"Red",""],["SWBL011","TANK","SVP Winery, LLC","16757","26SWWMEPSO02","2026 Merlot Paso Robles","2026","Merlot","Paso Robles","","2026 ME PSO - GLM CC - SPOT - DEUTSCH","","SWW BRL 1","WINE",708.0,50000.0,49292.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",4479.8088,"Red",""],["SWBL012","TANK","SVP Winery, LLC","17670","26SWWPNSYV01/2-C","2026 Pinot Noir Santa Ynez Valley (RSC)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT - ART","","SWW BRL 1","WINE - R2",59.0,50000.0,49941.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",329.6724,"Red",""],["SWBL015","TANK","SVP Winery, LLC","14185","24SWWRWSYV01A-CFPV","2024 Cab Franc Petit VerdotBlend Santa Ynez Valley","2024","Red Wine","Santa Ynez Valley","","2024 RB - SPOT","$5.00","SWW BRL 1","WINE - R2",118.0,50000.0,49882.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",1.3091,"Red",""],["SWBL018","TANK","SVP Winery, LLC","9385","24SWWMEPSO12A","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","Paso Robles","2024 ME PSO - SPOT","$4.00","SWW BRL 1","WINE - ON OAK",531.0,50000.0,49469.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",413.448,"Red",""],["SWBL025","TANK","SVP Winery, LLC","8552","24SWWMEPSO12","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","Paso Robles","2024 ME PSO - SPOT","$4.00","SWW BRL 1","WINE - CEN - POL",944.0,50000.0,49056.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",270.3687,"Red",""],["SWBL033","TANK","SVP Winery, LLC","14601","25SWWCSNPV07C","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","SWW BRL 1","WINE - R1",118.0,50000.0,49882.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",1738.3549,"Red",""],["SW002","TANK","SVP Winery, LLC","17198","26SWWCHPSO03A","2026 Chardonnay Paso Robles","2026","Chardonnay","Paso Robles","","2026 CH PSO - GLM - CC - SPOT","","SWW North Pad Tank Farm","BENT/PVPP",6037.0,6037.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",14698.2399,"White",""],["SW005","TANK","SVP Winery, LLC","15804","26SWWCHPSO02","2026 Chardonnay Paso Robles","2026","Chardonnay","Paso Robles","","2026 CH PSO - GLM - CC - SPOT","","SWW North Pad Tank Farm","BENT/PVPP",10444.0,12408.0,1964.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",35806.7355,"White",""],["SW131","TANK","SVP Winery, LLC","15903","26SWWCHPSO02-OAK","2026 Chardonnay Paso Robles  (SUN/SH)","2026","Chardonnay","Paso Robles","","2026 CH PSO - GLM - CC - SPOT","","SWW North Pad Tank Farm","BENT/PVPP",4008.0,4116.0,108.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",14139.0021,"White",""],["SW401","TANK","SVP Winery, LLC","15893","26SWWCSLKC01","2026 Cabernet Sauvignon Lake County","2026","Cabernet Sauvignon","Lake County","","2026 CS LKC - GLM CC - SPOT - NAV","","SWW North Pad Tank Farm","WINE",49995.0,49995.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",98057.7941,"Red",""],["SW402","TANK","SVP Winery, LLC","17438","26SWWCSPSO31","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","Templeton Gap","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R1",47956.0,49995.0,2039.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",242314.0563,"Red",""],["SW303","TANK","SVP Winery, LLC","17271","26SWWCSNPV50","2026 Cabernet Sauvignon Napa Valley","2026","Cabernet Sauvignon","Napa Valley","","2026 CS NPV - GLM - CC - SPOT","","SWW North Pad Tank Farm","WINE",27352.0,27352.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",226633.8057,"Red",""],["SW406","TANK","SVP Winery, LLC","16973","26SWWCSPSO10","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R1",49692.0,49995.0,303.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",229575.1904,"Red",""],["SW409","TANK","SVP Winery, LLC","17202","26SWWCSPSO14","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R1",49995.0,49995.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",241459.6838,"Red",""],["SW411","TANK","SVP Winery, LLC","17278","26SWWCSPSO19","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE - R1",49995.0,49995.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",250790.8692,"Red",""],["SW305","TANK","SVP Winery, LLC","17350","26SWWCSPSO26","2026 Cabernet Sauvignon Paso Robles","2026","Cabernet Sauvignon","Paso Robles","","2026 CS PSO  - GLM CC - SPOT","","SWW North Pad Tank Farm","WINE",27352.0,27352.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",147735.6439,"Red",""],["SW008","TANK","SVP Winery, LLC","15912","26SWWPNSYV01/2","2026 Pinot Noir Santa Ynez Valley (RSC)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT - ART","","SWW North Pad Tank Farm","WINE - R2",12160.0,12408.0,248.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",52970.6848,"Red",""],["SW006","TANK","SVP Winery, LLC","17415","26SWWCSNPV50A","2026 Cabernet Sauvignon Napa Valley","2026","Cabernet Sauvignon","Napa Valley","","2026 CS NPV - GLM - CC - SPOT","","SWW North Pad Tank Farm","WINE",9676.0,12408.0,2732.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",80181.599,"Red",""],["SW012","TANK","SVP Winery, LLC","12916","25SWWCSNPV07-OAK","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","SWW North Pad Tank Farm","WINE - ON OAK",18214.0,18214.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",262668.3614,"Red",""],["SW102","TANK","SVP Winery, LLC","17419","26SWWMEPSO02B","2026 Merlot Paso Robles","2026","Merlot","Paso Robles","","2026 ME PSO - GLM CC - SPOT - DEUTSCH","","SWW South Pad Tank Farm","WINE - R2",15490.0,15490.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",98746.9351,"Red",""],["SW103","TANK","SVP Winery, LLC","17396","26SWWCSLKC01B","2026 Cabernet Sauvignon Lake County","2026","Cabernet Sauvignon","Lake County","","2026 CS LKC - GLM CC - SPOT - NAV","","SWW North Pad Tank Farm","WINE",15490.0,15490.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",30073.8004,"Red",""],["SW104","TANK","SVP Winery, LLC","17585","26SWWMEPSO02C","2026 Merlot Paso Robles","2026","Merlot","Paso Robles","","2026 ME PSO - GLM CC - SPOT - DEUTSCH","","SWW North Pad Tank Farm","WINE - R2",13955.0,15490.0,1535.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",88962.4155,"Red",""],["SW105","TANK","SVP Winery, LLC","17100","26SWWCSLKC01A","2026 Cabernet Sauvignon Lake County","2026","Cabernet Sauvignon","Lake County","","2026 CS LKC - GLM CC - SPOT - NAV","","SWW North Pad Tank Farm","WINE",13499.0,15490.0,1991.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",26501.874,"Red",""],["SW106","TANK","SVP Winery, LLC","15904","26SWWCHPSO03","2026 Chardonnay Paso Robles","2026","Chardonnay","Paso Robles","","2026 CH PSO - GLM - CC - SPOT","","SWW North Pad Tank Farm","WINE - R2",15117.0,15490.0,373.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",45193.4712,"White",""],["SW121","TANK","SVP Winery, LLC","13304","25SWWPVPSO01","2025 Petit Verdot Paso Robles","2025","Petit Verdot","Paso Robles","Paso Robles","2025 RB PSO - GLM CC  - SPOT","$8.00","SWW North Pad Tank Farm","WINE - R2",15349.0,15349.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",77092.9424,"Red",""],["SW130","TANK","SVP Winery, LLC","16008","26SWWROPSO01","2026 Zinfandel Rose Paso Robles","2026","Zinfandel","Paso Robles","","2026 RO PSO - GLM CC -SPOT","","SWW North Pad Tank Farm","WINE",4044.0,4116.0,72.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",10003.171,"Rose",""],["SW308","TANK","SVP Winery, LLC","11546","25SWWCSNPV04","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","SWW North Pad Tank Farm","WINE - R1",26805.0,27352.0,547.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",357552.4323,"Red",""],["SW405","TANK","SVP Winery, LLC","16848","26SWWMEPSO04","2026 Merlot Paso Robles","2026","Merlot","Paso Robles","","2026 ME PSO - GLM CC - SPOT - DEUTSCH","","SWW North Pad Tank Farm","WINE",49995.0,49995.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",323921.6702,"Red",""],["SW408","TANK","SVP Winery, LLC","16133","26SWWCSNPV04","2026 Cabernet Sauvignon Napa Valley","2026","Cabernet Sauvignon","Napa Valley","","2026 CS NPV - GLM - CC - SPOT","","SWW North Pad Tank Farm","WINE",49995.0,49995.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",420406.3268,"Red",""],["SW415","TANK","SVP Winery, LLC","13537","25SWWPSPSO04A","2025 Petite Sirah Paso Robles","2025","Petite Sirah","Paso Robles","Paso Robles","2025 PS PSO - GLM CC - SPOT","$7.00","SWW North Pad Tank Farm","WINE - CEN",50798.0,50838.0,40.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",254851.0799,"Red",""],["SW416","TANK","SVP Winery, LLC","12844","25SWWCSPSO14","2025 Cabernet Sauvignon (TRU)  Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",398626.7606,"Red",""],["SW417","TANK","SVP Winery, LLC","13081","25SWWCSPSO27-DCV","2025 Cabernet Sauvignon (DCV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","SVP Winery",419018.1691,"Red",""],["SW419","TANK","SVP Winery, LLC","12205","25SWWCSPSO01","2025 Cabernet Sauvignon (SKV)  Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",50588.0,50838.0,250.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",391321.9772,"Red",""],["SW422","TANK","SVP Winery, LLC","12339","25SWWCSPSO08","2025 Cabernet Sauvignon (GFV) Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","SWW North Pad Tank Farm","WINE - CEN - POL",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",381859.675,"Red",""],["SW423","TANK","SVP Winery, LLC","15461","25SWWPSPSO50","2025 Petite Sirah Paso Robles","2025","Petite Sirah","Paso Robles","Paso Robles","2025 PS PSO - GLM CC - SPOT","$7.00","SWW North Pad Tank Farm","WINE - CEN",50838.0,50838.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",275776.4554,"Red",""],["SWDMY01","TANK","SVP Winery, LLC","17832","26SWWFCPSO01-BOT","2026 French Colombard Paso Robles","2026","French Colombard","Paso Robles","","BOTTLING","","SWW Virtual","XFLOW",956.0,100000.0,99044.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",2868.3499,"White","Bottling(955.99954092gal)"],["SW109","TANK","SVP Winery, LLC","16756","26SWWFCPSO01","2026 French Colombard Paso Robles","2026","French Colombard","Paso Robles","","2026 FC PSO - GLM CC  - SPOT","","SWW North Pad Tank Farm","XFLOW",7215.0,8223.0,1008.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",20956.9806,"White",""],["SWDMY14","TANK","SVP Winery, LLC","17795","25SWWMUCCON2612","2025 Muscat Concentrate  California","2025","Muscat","California","","","","SWW Virtual","CONC",1.53,100000.0,99998.47,"GLM Grapevine Land Mgmt","BONDED","Concentrate","SVP Winery",37.9857,"Concentrate",""],["SW132","TANK","SVP Winery, LLC","16542","26SWWCBPSO01","2026 Chenin Blanc Paso Robles","2026","Chenin Blanc","Paso Robles","","2026 CB PSO - GLM CC - SPOT","","SWW North Pad Tank Farm","XFLOW",2100.0,4116.0,2016.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",5938.2935,"White",""],["SW099","TANK","SVP Winery, LLC","15892","26SWWVOEDV01","2026 Viognier Edna Valley","2026","Viognier","Edna Valley","","2026 VO EDR - GLM CC-SPOT","","SWW North Pad Tank Farm","BENT/PVPP",2064.0,2112.0,48.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",9998.9223,"White","Martin Ray EDV VO(579.999721478gal)"],["SW001","TANK","SVP Winery, LLC","15355","26SWWPGPSO01","2026 Pinot Grigio Paso Robles (GEN)","2026","Pinot Gris","Paso Robles","","2026 PG PSO - GLM CC - SPOT","","SWW South Pad Tank Farm","XFLOW",3382.0,6037.0,2655.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",15049.3077,"White",""],["SW004","TANK","SVP Winery, LLC","17837","26SWWCBPSO01-BOT","2026 Chenin Blanc Paso Robles","2026","Chenin Blanc","Paso Robles","","BOTTLING","","SWW North Pad Tank Farm","XFLOW",2411.0,6037.0,3626.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",7525.4079,"White","Bottling(2410.998842215gal)"],["SW007","TANK","SVP Winery, LLC","17587","26SWWSBPSO01-BOT","2026 Sauvignon Blanc Paso Robles Bottling Blend","2026","Sauvignon Blanc","Paso Robles","","BOTTLING","","SWW North Pad Tank Farm","XFLOW",11788.0,12408.0,620.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","SVP Winery",41729.5975,"White","Sauvignon Blanc PSO Bottling(11787.999992848gal)"],["CBSSD01","TANK","GLM Enterprises","16181","25CBWPNLIG08","2025 Pinot Noir Linn Gap - Oregon for Duckhorn","2025","Pinot Noir","Willamette Valley","","2025 PN WMV - GLM CC - SPOT","$14.00","Chateau Bianca","WINE - R2",50.0,1590.0,1540.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",277.7129,"Red",""],["CBP27","TANK","GLM Enterprises","13245","25CBWPNLIG06A","2025 Pinot Noir Linn Gap - Oregon","2025","Pinot Noir","Willamette Valley","","2025 GLM CC - SOLD","$14.00","Chateau Bianca","WINE - R1",155.0,300.0,145.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",999.1623,"Red",""],["CBT51","TANK","GLM Enterprises","13229","25CBWPNLIG07","2025 Pinot Noir Linn Gap - Oregon","2025","Pinot Noir","Willamette Valley","","2025 PN WMV - GLM CC - SPOT","$14.00","Chateau Bianca","WINE - R1",6100.0,6500.0,400.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",36361.8195,"Red",""],["CBP2","TANK","GLM Enterprises","13228","25CBWPNLIG06","2025 Pinot Noir Linn Gap - Oregon","2025","Pinot Noir","Willamette Valley","","2025 GLM CC - SOLD","$14.00","Chateau Bianca","WINE - R1",2000.0,2000.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",12892.7755,"Red",""],["NC12635","TANK","GLM Enterprises","14631","24NWWPNUMP01","2024 Umpqua Valley (BRO/STK) OR Pinot Noir","2024","Pinot Noir","Umpqua","Oregon","2024 PN UMP - SPOT","$4.00","NW Wine Company","WINE - R3",12639.0,12649.0,10.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red",""],["CA517","TANK","GLM Enterprises","10546","24CASRWCAL01","2024 North Coast (BDX)Meritage Blend","2024","Red Wine","California","","2024 GLM CC - SOLD","$3.00","Castoro Vineyards and Winery","WINE - R3",13550.0,13550.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Navigator #2 - CS PSO and Napa AND NORTH COAST RED(13215.993653551gal)"],["NC11002","TANK","GLM Enterprises","14638","24NWWPNOR01","2024 Oregon (STK/BRO/LIG)  Pinot Noir","2024","Pinot Noir","Oregon","","2024 PN UMP - SPOT","$4.00","NW Wine Company","WINE - R3",11550.0,11154.0,-396.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red",""],["CA812","TANK","GLM Enterprises","10665","24CASPVPSO01","2024 Paso Robles Petit Verdot","2024","Petit Verdot","Paso Robles","","2024 PV PSO - SPOT","$6.00","Castoro Vineyards and Winery","XFLOW",26655.0,26655.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",0.0,"Red",""],["CA811","TANK","GLM Enterprises","10661","24CASSYSYV01","2024 Santa Ynez Valley (RSC) Syrah","2024","Syrah","Santa Ynez Valley","","2024 SY SYV - SPOT","$5.00","Castoro Vineyards and Winery","WINE - R1",26426.0,26655.0,229.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",0.0,"Red",""],["NWBL02","BARREL","GLM Enterprises","14330","24NWCCSNPVUBNBNV01B","2024 Napa Cabernet Sauvignon  Blend","2024","Cabernet Sauvignon","Napa Valley","","2024 CS NPV - SPOT","$14.00","Napa Wine Company","WINE/RS",105.0,50000.0,49895.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.1484,"Red",""],["NWBL05","BARREL","GLM Enterprises","13122","25NWCCSNPV-UBS-B","2025 Cabernet Sauvignon Napa Valley (Upper Bohn South)","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","Napa Wine Company","WINE/RS",5000.0,50000.0,45000.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",65020.8569,"Red",""],["NW16","TANK","GLM Enterprises","15986","26NWCSBNPV01","2026 Sauvignon Blanc Napa (LNBV-09)","2026","Sauvignon Blanc","Napa Valley","","2026 SB NPV - GLM CC - SPOT - NAV","","Napa Wine Company","WINE - R1",3271.0,3664.0,393.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",19030.0,"White",""],["NW43","TANK","GLM Enterprises","15758","24NWCCSNPVNB01","2024 Langtry Cabernet Sauvignon","2024","Cabernet Sauvignon","Napa Valley","","2024 CS NPV - SPOT","$14.00","Napa Wine Company","WINE/RS",4385.0,4386.0,1.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",14.2354,"Red",""],["NW126","TANK","GLM Enterprises","14451","25NWCCSNPV-REFM","2025 Cabernet Sauvignon Napa Valley  - REFERMENT","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","Napa Wine Company","WINE - R2",31150.0,31150.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",397284.4585,"Red",""],["NW116","TANK","GLM Enterprises","14455","25NWCCSNPV-REFM-A","2025 Cabernet Sauvignon Napa Valley  - REFERMENT","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","Napa Wine Company","WINE - R2",31150.0,31150.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",449841.1978,"Red",""],["NW113","TANK","GLM Enterprises","6612","24NWCCSNPV4115UBN","2024 Langtry Cabernet Sauvignon","2024","Cabernet Sauvignon","Napa Valley","","2024 CS NPV - SPOT","$18.00","Napa Wine Company","WINE/RS",31150.0,31150.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",128.7864,"Red",""],["P2BL07","BARREL","GLM Enterprises","15744","26P2CPNEDR597BP2","2026 Pinot Noir Edna Ranch Blocks 597B/573B","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",3480.0,50000.0,46520.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",10332.0,"Red","Phase 2 Cellars Edna PN(3479.998328871gal)"],["NC7206","TANK","GLM Enterprises","14642","23NWWPNLIG01","2023 Linn Gap (WMV) Pinot Noir","2023","Pinot Noir","Willamette Valley","","2023 PN WMV - SPOT","$0.00","NW Wine Company","WINE - R1",7082.0,7627.0,545.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red",""],["SJBL04","BARREL","GLM Enterprises","14150","25SJBCSLKC01","2025 Cabernet Sauvignon Lake County","2024","Cabernet Sauvignon","Lake County","","BOTTLING","","SJB Winemaking","WINE",123.0,10000.0,9877.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Premium Bottling - 2024/2025(122.999940942gal)"],["SJBL03","BARREL","GLM Enterprises","14156","25SJBCSNPV01","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","BOTTLING","","SJB Winemaking","WINE",93.0,10000.0,9907.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Premium Bottling - 2024/2025(92.999955339gal)"],["MDBL001","BARREL","GLM Enterprises","17693","26MDOCHMDO021-CNV","2026 Chardonnay Mendocino (NAV)","2026","Chardonnay","Mendocino County","","2026 CH MDO - GLM CC - SPOT - NAV","","Mendocino Wine Company","BENT/PVPP",15.0,50000.0,49985.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",34.3049,"White",""],["P2PT35","TANK","GLM Enterprises","15477","26P2CPNEDRROSEP2","2026 Pinot Noir Edna Ranch Rose","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE - R1",353.0,50000.0,49647.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",1256.4043,"Rose","Phase 2 Cellars Edna PN(352.999830486gal)"],["P2SSTL7","BARREL","GLM Enterprises","16421","26P2CPNEDRROSEP2-B","2026 Pinot Noir Edna Ranch Rose","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",20.0,30.0,10.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",16.1077,"Rose","Phase 2 Cellars Edna PN(19.999990396gal)"],["P2SS327","TANK","GLM Enterprises","16527","26P2CPNEDRROSEP2B","2026 Pinot Noir Edna Ranch Rose","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE - R1",40.0,75.0,35.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",2696.4814,"Red","Phase 2 Cellars Edna PN(39.999980792gal)"],["P2804","TANK","GLM Enterprises","16527","26P2CPNEDRROSEP2B","2026 Pinot Noir Edna Ranch Rose","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE - R1",634.0,634.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",2696.4814,"Red","Phase 2 Cellars Edna PN(633.999695547gal)"],["MDB20","TANK","GLM Enterprises","16177","26MDOCHMDO021","2026 Chardonnay Mendocino (NAV)","2026","Chardonnay","Mendocino County","","2026 CH MDO - GLM CC - SPOT - NAV","","Mendocino Wine Company","BENT/PVPP",10300.0,10300.0,0.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",23556.0165,"White",""],["MDBTL3","TANK","GLM Enterprises","17357","26MDOCHMDO032A","2026 Chardonnay Mendocino (NAV)","2026","Chardonnay","Mendocino County","","2026 CH MDO - GLM CC - SPOT - NAV","","Mendocino Wine Company","ALC/F - R1",950.0,950.0,0.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",2060.6167,"White",""],["MDDJ07","TANK","GLM Enterprises","16635","26MDOCHMDO032","2026 Chardonnay Mendocino (NAV)","2026","Chardonnay","Mendocino County","","2026 CH MDO - GLM CC - SPOT - NAV","","Mendocino Wine Company","ALC/F - R1",12740.0,12740.0,0.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",27633.9545,"White",""],["SFG3214","TANK","GLM Enterprises","14516","24SFWCSLAC096GLM-A","2024 Cabernet Sauvignon Lake County","2024","Cabernet Sauvignon","Lake County","","2024 CS LKC - SPOT","$3.00","Scheid Family Wines","WINE - CEN - POL",32034.0,32034.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",5803.2981,"Red",""],["SFKEG06","TANK","GLM Enterprises","15039","24SFWCSLAC096GLM-C","2024 Cabernet Sauvignon Lake County","2024","Cabernet Sauvignon","Lake County","","2024 CS LKC - SPOT","$3.00","Scheid Family Wines","WINE - CEN - POL",50.0,50.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",8.6291,"Red",""],["SFL3812","TANK","GLM Enterprises","9720","24SFWCSLAC096GLM","2024 Cabernet Sauvignon Lake County","2024","Cabernet Sauvignon","Lake County","","2024 CS LKC - SPOT","$3.00","Scheid Family Wines","WINE - CEN - POL",38354.0,38354.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",7006.7083,"Red",""],["SFSX0318","TANK","GLM Enterprises","14517","24SFWCSLAC096GLM-B","2024 Cabernet Sauvignon Lake County","2024","Cabernet Sauvignon","Lake County","","2024 CS LKC - SPOT","$3.00","Scheid Family Wines","WINE - CEN - POL",3097.0,3097.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",548.2981,"Red",""],["SFD1204","TANK","GLM Enterprises","14676","24SFWCSPSO107AGLM - TENDER","2024 Paso Robles (TRU-5) Cabernet Sauvignon","2024","Cabernet Sauvignon","Paso Robles","","2024 CS PSO - SOLD","$6.00","Scheid Family Wines","WINE - CEN - POL",12933.0,12933.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",704.9747,"Red","Bozzano - Norway tender 24 PSO CS(12719.988875539gal)"],["SFG3211","TANK","GLM Enterprises","17336","24SFWCSPSO117GLM","2024 Paso Robles Cabernet Sauvignon","2024","Cabernet Sauvignon","Paso Robles","","2024 CS PSO - SPOT","$6.00","Scheid Family Wines","WINE",32034.0,32034.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",743.2339,"Red",""],["SFSX6509","TANK","GLM Enterprises","9969","24SFWCSPSO098GLM","2024 Paso Robles Cabernet Sauvignon","2024","Cabernet Sauvignon","Paso Robles","","2024 CS PSO - SPOT","6.00","Scheid Family Wines","WINE - R1",65983.0,65983.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",5059.9244,"Red",""],["SFC107","TANK","GLM Enterprises","16982","24SFWMEPSO12GLM-C","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",785.0,1000.0,215.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",135.3423,"Red",""],["SFL3229","TANK","GLM Enterprises","9797","24SFWMEPSO12GLM-A","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",32034.0,32034.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",4912.3944,"Red",""],["SFSE1927","TANK","GLM Enterprises","16981","24SFWMEPSO12GLM-B","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",19657.0,19657.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",3112.542,"Red",""],["SFG3210","TANK","GLM Enterprises","13718","24SFWMEPSO13GLM-A","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - R1",32034.0,32034.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",636.3914,"Red",""],["SFA304","TANK","GLM Enterprises","14294","24SFWMEPSO17GLM","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",3311.0,3311.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",30.2765,"Red",""],["SFN623","TANK","GLM Enterprises","9827","24SFWMEPSO18GLM","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",6124.0,6124.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",4.9414,"Red",""],["SFC213","TANK","GLM Enterprises","17490","24SFWMEPSO19GLM","2024 Merlot Paso Robles","2024","Merlot","Paso Robles","","2024 ME PSO - SPOT","$4.00","Scheid Family Wines","WINE - CEN - POL",2224.0,2224.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",67.1755,"Red",""],["SFSH3301","TANK","GLM Enterprises","9871","24SFWMERSYV15GLM","2024 Rancho Sanja Cota Merlot","2024","Merlot","Santa Ynez Valley","","2024 ME SYV - SPOT","$4.00","Scheid Family Wines","WINE - R1",33160.0,33160.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",162.6741,"Red",""],["MDWF09","TANK","GLM Enterprises","16570","26MDOCHMDO024","2026 Chardonnay Mendocino (NAV)","2026","Chardonnay","Mendocino County","","2026 CH MDO - GLM CC - SPOT - NAV","","Mendocino Wine Company","MLF",20627.0,20627.0,0.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",44769.3298,"White",""],["MWT1","TANK","GLM Enterprises","15866","26MWCPNNLS016","2026 Pinot Noir Nielson Vineyards","2026","Pinot Noir","Santa Maria Valley - CCO","","2026 PN SMV - GLM CC -SPOT","","Monterey Wine Company","WINE - R1",12563.0,13056.0,493.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",38960.25,"Red",""],["MWR6","TANK","GLM Enterprises","15968","26MWCPNRSC022","2026 Pinot Noir Rancho Sanja Cota (Blk 26)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT - NAV","","Monterey Wine Company","WINE - R1",25170.0,25816.0,646.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",76847.0,"Red",""],["MWJ19","TANK","GLM Enterprises","16935","26MWCSBFCV092C","2026 Sauvignon Blanc Force Canyon (ARS)","2026","Sauvignon Blanc","Monterey County","Arroyo Seco","2026 SB MON - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",2485.0,3036.0,551.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",5810.0388,"White",""],["MWU8","TANK","GLM Enterprises","17083","26MWCSBFCV092","2026 Sauvignon Blanc Force Canyon (ARS)","2026","Sauvignon Blanc","Monterey County","Arroyo Seco","2026 SB MON - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",32210.0,32282.0,72.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",69920.4612,"White",""],["MWN4","TANK","GLM Enterprises","17332","26MWCCHNLS050A","2026 Chardonnay Nielson (115, 116A)","2026","Chardonnay","Santa Maria Valley - CCO","","2026 CH NLS - GLM CC - SPOT","","Monterey Wine Company","WINE - CEN",25785.0,25817.0,32.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",122924.7041,"White",""],["MWP1","TANK","GLM Enterprises","15971","26MWCCHNLS023","2026 Chardonnay Nielson (Blk 120)","2026","Chardonnay","Santa Maria Valley - CCO","","2026 CH NLS - GLM CC - SPOT","","Monterey Wine Company","WINE - CEN",12905.0,13520.0,615.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",63591.2959,"White",""],["MWB17","TANK","GLM Enterprises","17086","26MWCCHRSC109","2026 Chardonnay Rancho Sanja Cota","2026","Chardonnay","Santa Ynez Valley","","2026 CH RSC - GLM  CC - SPOT","","Monterey Wine Company","WINE - R1",14433.0,18808.0,4375.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",53422.1004,"White",""],["MWBX6","TANK","GLM Enterprises","13784","25MWCSYRSC118A","2025 Syrah Rancho Sanja Cota","2025","Syrah","Santa Ynez Valley","","2025 SY RSC - GLM CC - SPOT","$9.00","Monterey Wine Company","WINE",60.0,100.0,40.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",187.0184,"Red",""],["MWDR21","TANK","GLM Enterprises","13785","25MWCSYRSC118B","2025 Syrah Rancho Sanja Cota","2025","Syrah","Santa Ynez Valley","","2025 SY RSC - GLM CC - SPOT","$9.00","Monterey Wine Company","WINE - R1",16.0,100.0,84.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",53.4338,"Red",""],["P2216","TANK","GLM Enterprises","16532","26P2CCHEDR03/4B","2026 Chardonnay Edna Ranch","2026","Chardonnay","Edna Valley","","2026 CH EDR - GLM CC - SPOT","","Phase 2 Cellars","WINE",17500.0,17500.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",96912.8924,"White",""],["P2BL11","BARREL","GLM Enterprises","16410","26P2CPNEDR01","2026 Pinot Noir Edna Ranch","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - SPOT","","Phase 2 Cellars","WINE",5748.0,50000.0,44252.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",18215.8769,"Red",""],["P2SS12","BARREL","GLM Enterprises","17745","26P2CPNEDR01A","2026 Pinot Noir Edna Ranch","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - SPOT","","Phase 2 Cellars","WINE",35.0,50000.0,49965.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",190.1449,"Red",""],["P2BL02","BARREL","GLM Enterprises","15472","26P2CPNEDR567P2","2026 Pinot Noir Edna Ranch Block 567","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",1003.0,50000.0,48997.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",3498.5537,"Red","Phase 2 Cellars Edna PN(1003.0gal)"],["P2BL06","BARREL","GLM Enterprises","15584","26P2CPNEDR592P2","2026 Pinot Noir Edna Ranch Block 567","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",300.0,50000.0,49700.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",1456.1028,"Red","Phase 2 Cellars Edna PN(300.0gal)"],["P2BL04","BARREL","GLM Enterprises","15587","26P2CPNEDR593P2","2026 Pinot Noir Edna Ranch Block 567","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",720.0,50000.0,49280.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",2727.0203,"Red","Phase 2 Cellars Edna PN(720.0gal)"],["P2BL03","BARREL","GLM Enterprises","15471","26P2CPNEDR596BP2","2026 Pinot Noir Edna Ranch Block 596B","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",1020.0,50000.0,48980.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",2655.5153,"Red","Phase 2 Cellars Edna PN(1020.0gal)"],["P2BL05","BARREL","GLM Enterprises","16106","26P2CPNEDRPRESSP2","2026 Pinot Noir Edna Ranch Press","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",900.0,50000.0,49100.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",2712.2957,"Red","Phase 2 Cellars Edna PN(900.0gal)"],["P2BL09","BARREL","GLM Enterprises","16101","26P2CPNEDR564P2","2026 Pinot Noir Edna Ranch Block 564,565","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",4225.0,50000.0,45775.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",12448.5005,"Red","Phase 2 Cellars Edna PN(4224.997971115gal)"],["P2BL08","BARREL","GLM Enterprises","16098","26P2CPNEDR597P2","2026 Pinot Noir Edna Ranch  (BLK 597,595, 564)","2026","Pinot Noir","Edna Valley","","2026 PN EDV - GLM CC - P2C","","Phase 2 Cellars","WINE",4260.0,50000.0,45740.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",12782.9995,"Red","Phase 2 Cellars Edna PN(4259.997954308gal)"],["MWU4","TANK","GLM Enterprises","11375","25MWCCHPSO015","2025 Chardonnay Paso Robles","2025","Chardonnay","Paso Robles","Paso Robles","2025 CH PSO - GLM CC - SPOT","$6.50","Monterey Wine Company","WINE - R3",3114.0,3526.0,412.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",10584.6619,"White",""],["MWB10","TANK","GLM Enterprises","15529","25MWCCSPSO208B","2025 Cabernet Sauvignon Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","Monterey Wine Company","WINE - R2",56050.0,56050.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",392647.619,"Red",""],["MWB9","TANK","GLM Enterprises","15528","25MWCCSPSO208A","2025 Cabernet Sauvignon Paso Robles","2025","Cabernet Sauvignon","Paso Robles","Paso Robles","2025 CS PSO - GLM CC - SPOT","$8.00","Monterey Wine Company","WINE - R2",56292.0,56292.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",382532.7914,"Red",""],["MWH5","TANK","GLM Enterprises","12780","25MWCRBRSC115","2025 Red Blend Rancho Sanja Cota","2025","Red Wine","Santa Ynez Valley","","2025  RB RSC - GLM CC - SPOT","$15.00","Monterey Wine Company","WINE - CEN",7998.0,8583.0,585.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",20723.0,"Red",""],["MWU2","TANK","GLM Enterprises","16225","26MWCSBNLS030","2026 Sauvignon Blanc nIELSON (NLS)","2026","Sauvignon Blanc","Santa Maria Valley - CCO","","2026 SB NLS - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",4033.0,4033.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",9915.25,"White",""],["MWN3","TANK","GLM Enterprises","16251","26MWCSBPSO041","2026 Sauvignon Blanc Paso Robles (SUN18)","2026","Sauvignon Blanc","Paso Robles","Paso Robles","2026 SB PSO - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",25665.0,25817.0,152.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",63049.4911,"White",""],["MWJ2","TANK","GLM Enterprises","12826","25MWCSYRSC118","2025 Syrah Rancho Sanja Cota","2025","Syrah","Santa Ynez Valley","","2025 SY RSC - GLM CC - SPOT","$9.00","Monterey Wine Company","WINE - R1",7497.0,7500.0,3.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",19383.5478,"Red",""],["MWN2","TANK","GLM Enterprises","11951","25MWCPNEDR056","2025 Pinot Noir Edna Ranch","2025","Pinot Noir","Edna Valley","","2025 PN EDV - GLM CC - SPOT","$8.00","Monterey Wine Company","WINE - R2",24307.0,25817.0,1510.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",81063.7218,"Red",""],["MWH8","TANK","GLM Enterprises","12857","25MWCRBRSC122","2025 Red Blend Rancho Sanja Cota","2025","Grenache","Santa Ynez Valley","","2025  RB RSC - GLM CC - SPOT","$9.00","Monterey Wine Company","WINE - R2",8249.0,8583.0,334.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",22565.5,"Red",""],["PV113","TANK","GLM Enterprises","5221","23PVRPNSLC241OR","2023 Umpqua Valley Pinot Noir","2023","Pinot Noir","Umpqua","Oregon","2023 PN UMP - SPOT","$0.00","Paris Valley Road Winery","WINE",8480.0,9130.0,650.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",0.0,"Red",""],["PV115","TANK","GLM Enterprises","5222","23PVRPNSLC241OR-A","2023 Umpqua Valley Pinot Noir","2023","Pinot Noir","Umpqua","Oregon","2023 PN UMP - SPOT","$0.00","Paris Valley Road Winery","WINE",9130.0,9130.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",0.0,"Red",""],["PV125","TANK","GLM Enterprises","5223","23PVRPNSLC241OR-B","2023 Umpqua Valley Pinot Noir","2023","Pinot Noir","Umpqua","Oregon","2023 PN UMP - SPOT","$0.00","Paris Valley Road Winery","WINE",6827.0,6827.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",0.0,"Red",""],["PV127","TANK","GLM Enterprises","10519","24PVRRWSYV01-CFPV","2024 Cab Franc Petit VerdotBlend Santa Ynez Valley","2024","Red Wine","Santa Ynez Valley","","2024 RB - SPOT","$5.00","Paris Valley Road Winery","WINE - R1",6827.0,6827.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red",""],["PV559","TANK","GLM Enterprises","10523","24PVRRWSYV01A-CFPV","2024 Cab Franc Petit Verdot Blend Santa Ynez Valley","2024","Red Wine","Santa Ynez Valley","","2024 RB - SPOT","$5.00","Paris Valley Road Winery","WINE - R1",13088.0,13088.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red",""],["PV517","TANK","GLM Enterprises","10515","24PVRSYPSO10A","2024 Syrah Paso Robles","2024","Syrah","Paso Robles","","2024 SY PSO - SPOT","$5.00","Paris Valley Road Winery","WINE - CEN - POL",19400.0,19400.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",5834.4603,"Red",""],["PV565","TANK","GLM Enterprises","10516","24PVRSYPSO10B","2024 Syrah Paso Robles","2024","Syrah","Paso Robles","","2024 RB - SPOT","$5.00","Paris Valley Road Winery","WINE - CEN - POL",12173.0,13088.0,915.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",3297.3367,"Red",""],["P2319","TANK","GLM Enterprises","16424","26P2CCHEDR01/2","2026 Chardonnay Edna Ranch","2026","Chardonnay","Edna Valley","","2026 CH EDR - GLM CC - SPOT","","Phase 2 Cellars","WINE",9389.0,12602.0,3213.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",45170.3705,"White",""],["MWA4","TANK","GLM Enterprises","16222","26MWCSBPSO029","2026 Sauvignon Blanc Paso Robles (TRU)","2026","Sauvignon Blanc","Paso Robles","","2026 SB PSO - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",4488.0,4637.0,149.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",11471.5905,"White",""],["MWK15","TANK","GLM Enterprises","17225","26MWCPSPSO116","2026 Petite Sirah Paso Robles (GFV)","2026","Petite Sirah","Paso Robles","","2026 PS PSO - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",10320.0,10551.0,231.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",44671.8103,"Red",""],["AMBL01","BARREL","GLM Enterprises","14140","25AMCCSLKC-LC01","2025 Cabernet Sauvignon Lake County(Langtry)","2025","Cabernet Sauvignon","Lake County","","BOTTLING","","Ateliermelka Consulting","WINE - R1",295.0,10000.0,9705.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Premium Bottling - 2024/2025(294.999999931gal)"],["AMBL02","BARREL","GLM Enterprises","14141","25AMCCSNPV-NV01","2025 Cabernet Sauvignon Napa Valley (Langtry)","2025","Cabernet Sauvignon","Napa Valley","","BOTTLING","","Ateliermelka Consulting","WINE - R1",280.0,10000.0,9720.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Premium Bottling - 2024/2025(279.50000044gal)"],["AMBL03","BARREL","GLM Enterprises","14142","25AMCCSPSO-PR01","2025 Cabernet Sauvignon Paso Robles (Truesdale)","2025","Cabernet Sauvignon","Paso Robles","","BOTTLING","","Ateliermelka Consulting","WINE - R1",381.0,10000.0,9619.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",0.0,"Red","Premium Bottling - 2024/2025(380.010389974gal)"],["MWT4","TANK","GLM Enterprises","17825","26MWCSBPSO136C-BOZ","2026 Sauvignon Blanc Paso Robles - Bozzano","2026","Sauvignon Blanc","Paso Robles","","2026 SB PSO - SOLD","","Monterey Wine Company","WINE - R1",11213.0,13056.0,1843.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",33428.1442,"White","Bozzano SB PSO(11212.994615411gal)"],["MWC11","TANK","GLM Enterprises","17685","26MWCPNRSC055A","2026 Pinot Noir Rancho Sanja Cota (Blk 26,35)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT","","Monterey Wine Company","CEN/REF",18500.0,18783.0,283.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",47171.8205,"Red",""],["MWH3","TANK","GLM Enterprises","17497","26MWCPVPSO127","2026 Petit Verdot Paso Robles (SKYV 15)","2026","Petit Verdot","Paso Robles","Paso Robles","2026 PV PSO - GLM CC - SPOT","","Monterey Wine Company","WINE",8264.0,8583.0,319.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",41885.6706,"Red",""],["MWC12","TANK","GLM Enterprises","16604","26MWCPNRSC055","2026 Pinot Noir Rancho Sanja Cota (Blk 26,35)","2026","Pinot Noir","Santa Ynez Valley","","2026 PN RSC - GLM CC - SPOT","","Monterey Wine Company","CEN/REF",18515.0,18783.0,268.0,"GLM Grapevine Land Mgmt","NON_DECLARED","","GLM Enterprises",47210.1606,"Red",""],["MWC6","TANK","GLM Enterprises","16857","26MWCCHFCV080A","2026 Chardonnay Force Canyon","2026","Chardonnay","Monterey County","Arroyo Seco","2026 CH MON - GLM CC - SPOT","","Monterey Wine Company","WINE",18817.0,18817.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","GLM Enterprises",58817.1888,"White",""],["MWC8","TANK","GLM Enterprises","16860","26MWCCHFCV080B","2026 Chardonnay Force Canyon","2026","Chardonnay","Monterey County","Arroyo Seco","2026 CH MON - GLM CC - SPOT","","Monterey Wine Company","WINE",17797.0,18827.0,1030.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",54642.8171,"White",""],["MWB18","TANK","GLM Enterprises","17850","26MWCCFPSO137","2026 Cabernet Franc  Paso Robles (GFV)","2026","Cabernet Franc","Paso Robles","","2026 CF PSO - GLM CC - SPOT","","Monterey Wine Company","WINE - R1",17266.0,18808.0,1542.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","GLM Enterprises",74934.25,"Red",""],["NL102","TANK","Grapevine Land Management, LLC","15524","25NLSPSPSO51","2025 Petite Sirah Paso Robles","2025","Petite Sirah","Paso Robles","Paso Robles","2025 PS PSO - GLM CC - SPOT","$7.00","Nielson Vineyards Winery","WINE - CEN - POL",10599.0,10599.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",51487.6484,"Red",""],["NL103","TANK","Grapevine Land Management, LLC","15516","25NLSPNSBC01","2025 Pinot Noir Santa Barbara County","2025","Pinot Noir","Santa Ynez Valley","Paso Robles","2025 GLM CC - SOLD","$6.00","Nielson Vineyards Winery","WINE - R1",10599.0,10599.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",36563.532,"Red","Tyler SMV and SBC PN(10598.99491026gal)"],["NL104","TANK","Grapevine Land Management, LLC","11516","24NLSCSRSC01","2024 Cabernet Sauvignon Santa Ynez Valley (RSC)","2024","Cabernet Sauvignon","Santa Ynez Valley","","2024 CS SYV - SPOT","$4.00","Nielson Vineyards Winery","WINE - R1",10599.0,10599.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",0.0,"Red",""],["NL107","TANK","Grapevine Land Management, LLC","11527","23NLSCSRSC01","2023 Cabernet Sauvignon Santa Ynez Valley (RSC)","2023","Cabernet Sauvignon","Santa Ynez Valley","","2023 CS SYV - SPOT","$0.00","Nielson Vineyards Winery","WINE",2222.0,2222.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",0.0,"Red",""],["NL111","TANK","Grapevine Land Management, LLC","15520","25NLSCSNPV07A","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","Nielson Vineyards Winery","WINE - R1",1097.0,1097.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",16054.2706,"Red",""],["NL112","TANK","Grapevine Land Management, LLC","15455","25NLSPNNLS046","2025 Pinot Noir Nielson Vineyard","2025","Pinot Noir","Santa Maria Valley - SBA","","2025 GLM CC - SOLD","$6.00","Nielson Vineyards Winery","WINE - R1",2222.0,2222.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",7555.9529,"Red","Tyler SMV and SBC PN(2221.998932974gal)"],["NL114","TANK","Grapevine Land Management, LLC","11517","24NLSCSRSC06D","2024 Cabernet Sauvignon Santa Ynez Valley (RSC)","2024","Cabernet Sauvignon","Santa Ynez Valley","","2024 CS SYV - SPOT","$4.00","Nielson Vineyards Winery","WINE - R1",4038.0,4038.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",0.0,"Red",""],["NL115","TANK","Grapevine Land Management, LLC","13812","24NLSCSRSC05-NAV","2024 Santa Ynez Valley (RSC) Cabernet Sauvignon","2024","Cabernet Sauvignon","Santa Ynez Valley","","2024 GLM CC - SOLD","$4.00","Nielson Vineyards Winery","WINE - R2",4464.0,4464.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",0.0,"Red",""],["NL116","TANK","Grapevine Land Management, LLC","15458","25NLSCSNPV07","2025 Cabernet Sauvignon Napa Valley","2025","Cabernet Sauvignon","Napa Valley","","2025 CS NPV - GLM CC - SPOT","$18.00","Nielson Vineyards Winery","WINE - R1",4464.0,4464.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",65329.32,"Red",""],["NL118","TANK","Grapevine Land Management, LLC","15453","25NLSCHNLS042C","2025 Chardonnay Nielson Vineyards","2025","Chardonnay","Santa Barbara County","Santa Maria Valley","2025 CH NLS - GLM CC - SPOT","$8.00","Nielson Vineyards Winery","WINE",1067.0,1067.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",5888.4369,"White",""],["NL301","TANK","Grapevine Land Management, LLC","17581","25NLSSYPSO01C","2025 Syrah Paso Robles","2025","Syrah","Paso Robles","Paso Robles","2025 SY PASO - GLM  CC - SPOT","$7.00","Nielson Vineyards Winery","WINE - R2",568.0,568.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",2977.4548,"Red",""],["NL119","TANK","Grapevine Land Management, LLC","15456","25NLSPNNLS046A","2025 Pinot Noir Nielson Vineyard","2025","Pinot Noir","Santa Maria Valley - SBA","","2025 GLM CC - SOLD","$6.00","Nielson Vineyards Winery","WINE - R1",627.0,1067.0,440.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",2381.9617,"Red","Tyler SMV and SBC PN(626.999698909gal)"],["NL110","TANK","Grapevine Land Management, LLC","11525","24NLSCHER01A","2024 Chardonnay Edna Valley (EDR)","2024","Chardonnay","Edna Valley","","2024 CH EDV - SPOT","$3.00","Nielson Vineyards Winery","WINE - R1",568.0,568.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",0.0,"White",""],["NL106","TANK","Grapevine Land Management, LLC","15451","25NLSCHNLS042A","2025 Chardonnay Nielson Vineyards","2025","Chardonnay","Santa Barbara County","Santa Maria Valley","2025 CH NLS - GLM CC - SPOT","$8.00","Nielson Vineyards Winery","WINE - R1",2967.0,2967.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",16053.8548,"White",""],["NL117","TANK","Grapevine Land Management, LLC","11524","24NLSCHER01","2024 Chardonnay Edna Valley (EDR)","2024","Chardonnay","Edna Valley","","2024 CH EDV - SPOT","$3.00","Nielson Vineyards Winery","WINE - R1",568.0,568.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",0.0,"White",""],["NL108","TANK","Grapevine Land Management, LLC","15525","25NLSSYPSO01","2025 Syrah Paso Robles","2025","Syrah","Paso Robles","Paso Robles","2025 SY PASO - GLM  CC - SPOT","$7.00","Nielson Vineyards Winery","WINE - R2",1064.0,1064.0,0.0,"GLM Grapevine Land Mgmt","BONDED","14 to 16%","Grapevine Land Management, LLC",5084.2701,"Red",""],["NL101","TANK","Grapevine Land Management, LLC","15459","25NLSPSPSO06","2025 Petite Sirah Paso Robles","2025","Petite Sirah","Paso Robles","Paso Robles","2025 PS PSO - GLM CC - SPOT","$7.00","Nielson Vineyards Winery","WINE - CEN - POL",10599.0,10599.0,0.0,"GLM Grapevine Land Mgmt","BONDED","Not over 14%","Grapevine Land Management, LLC",50044.6673,"Red",""]]};
+</script>
+<script>
+// ═══════════════════════════════════════════════════════════
+// BULK WINE (Vintrace)  ·  second tab group: Grapes | Bulk
+// Data: live pull through the same-origin /api/vintrace proxy (v7 vessel
+// report + v6 products list). If the proxy is unreachable (e.g. GitHub Pages)
+// the embedded snapshot (BULK_SNAPSHOT) stays on screen with a notice.
+// Only GLM-owned wine is ever shown (owner name starts with "GLM").
+// ═══════════════════════════════════════════════════════════
+const BK_OWNER_PREFIX = 'GLM';
+const BK_PREF_KEY = 'kylix_bulk_prefs_v1';
+const BK_MODE_KEY = 'kylix_sales_mode_v1';
+
+const BK = { rows: [], src: 'snapshot', pulledAt: null, charts: {}, sortCol: null, sortDir: 1, loading: false, ready: false, note: '' };
+
+const BK_FILTERS = [
+  { k: 'owner',    label: 'Owner',       all: 'All Owners' },
+  { k: 'vintage',  label: 'Vintage',     all: 'All Vintages' },
+  { k: 'variety',  label: 'Variety',     all: 'All Varieties' },
+  { k: 'region',   label: 'Region',      all: 'All Regions' },
+  { k: 'location', label: 'Location',    all: 'All Locations' },
+  { k: 'winery',   label: 'Winery',      all: 'All Wineries' },
+  { k: 'bev',      label: 'Beverage',    all: 'All Types' },
+  { k: 'vtype',    label: 'Vessel Type', all: 'All Vessels' },
+  { k: 'status',   label: 'Allocation',  all: 'All' },
+  { k: 'prog',     label: 'Program',     all: 'All Programs' },
+];
+const BK_SEL = {};                       // filter key -> Set of selected values (empty = all)
+BK_FILTERS.forEach(f => BK_SEL[f.k] = new Set());
+
+const BK_KPI_IDS = ['gal', 'book', 'fmv', 'unalloc', 'cpg'];
+const BK_KPI_VISIBLE = { gal: true, book: true, fmv: true, unalloc: true, cpg: false };
+const BK_CHART_IDS = ['vint', 'donut', 'var', 'loc', 'prog', 'cpg', 'reg'];
+const BK_CHART_VISIBLE = { vint: true, donut: true, var: true, loc: true, prog: false, cpg: false, reg: false };
+const BK_TOGGLES = { vint: 'gal', donut: 'bev', var: 'gal', reg: 'gal', loc: 'gal', cpg: 'cost' };
+
+const BK_STATUS_ORDER = ['Allocated', 'Partial', 'Unallocated'];
+const BK_STATUS_COLORS = { Allocated: '#3d5c38', Partial: '#b8881e', Unallocated: '#6b1f2a' };
+const BK_BEV_COLORS = { Red: '#6b1f2a', White: '#d9aa4a', 'Rosé': '#c9788a', Sparkling: '#4a7c9e', Concentrate: '#7e7060' };
+
+// ── helpers ───────────────────────────────────────────────
+const bkNum = x => { const n = parseFloat(String(x == null ? '' : x).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
+function bkGrade(g) {
+  if (g == null) return null;
+  const s = String(g).trim();
+  if (!s || s === '--' || s === 'null') return null;
+  const n = parseFloat(s.replace(/[$,]/g, ''));
+  return isFinite(n) ? n : null;
+}
+function bkProgStatus(p) {
+  const s = String(p || '').toUpperCase();
+  if (!s.trim()) return 'Unassigned';
+  if (s.includes('SOLD')) return 'Sold';
+  if (s.includes('BOTTLING')) return 'Bottling';
+  if (s.includes('CONCENTRATE')) return 'Concentrate';
+  if (s.includes('SPOT')) return 'Spot';
+  return 'Other';
+}
+function bkBevName(b) {
+  const s = String(b || '').trim(), u = s.toUpperCase();
+  if (u === 'ROSE' || u === 'ROSÉ') return 'Rosé';
+  if (u === 'RED') return 'Red';
+  if (u === 'WHITE') return 'White';
+  if (u === 'SPARKLING') return 'Sparkling';
+  if (u === 'CONCENTRATE') return 'Concentrate';
+  return s || 'Other';
+}
+function bkAllocFromText(t) {
+  let a = 0; const re = /\(([\d.]+)\s*gal\)/g; let m;
+  while ((m = re.exec(String(t || '')))) a += parseFloat(m[1]);
+  return a;
+}
+const bkGalFmt = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(0) + 'K' : fmtN(n);
+const bkMoney = n => fmtK(n);
+function bkVintageCmp(a, b) {   // newest first, NV last
+  const na = parseInt(a), nb = parseInt(b);
+  if (isNaN(na) && isNaN(nb)) return 0;
+  if (isNaN(na)) return 1;
+  if (isNaN(nb)) return -1;
+  return nb - na;
+}
+
+// ── data: build rows from the snapshot or the live pull ───
+// raw record fields: vessel vtype winery batchId batch desc vintage variety region subRegion program
+// grading(null|num) location pstate gal capacity ullage owner taxState taxClass bond cost bev allocGal allocProducts
+function bkPrepare(raw) {
+  const batchVol = {};
+  raw.forEach(r => { batchVol[r.batchId] = (batchVol[r.batchId] || 0) + r.gal; });
+  return raw
+    .filter(r => String(r.owner || '').toUpperCase().startsWith(BK_OWNER_PREFIX) && r.gal > 0)
+    .map(r => {
+      const share = batchVol[r.batchId] > 0 ? r.gal / batchVol[r.batchId] : 0;   // Vintrace cost is per batch; split by volume
+      const allocGal = Math.min(r.gal, r.allocGal || 0);
+      const status = allocGal <= 0.5 ? 'Unallocated' : (allocGal >= r.gal - 0.5 ? 'Allocated' : 'Partial');
+      const book = (r.cost || 0) * share;
+      return {
+        ...r,
+        vintage: String(r.vintage || 'NV').trim(),
+        variety: (r.variety || '').trim() || 'Unknown',
+        region: (r.region || '').trim() || 'Unknown',
+        location: (r.location || '').trim() || 'Unknown',
+        owner: (r.owner || '').trim(),
+        winery: (r.winery || '').trim() || 'Unknown',
+        vtype: (r.vtype || '').trim() || 'Unknown',
+        bev: bkBevName(r.bev),
+        book,
+        cpg: r.gal > 0 ? book / r.gal : 0,
+        fmv: r.grading == null ? null : r.gal * r.grading,
+        allocGal, unalloc: Math.max(0, r.gal - allocGal),
+        status, prog: bkProgStatus(r.program),
+      };
+    });
+}
+function bkFromSnapshot() {
+  const S = BULK_SNAPSHOT;
+  const raw = S.rows.map(a => {
+    const o = {}; S.cols.forEach((c, i) => o[c] = a[i]);
+    o.grading = bkGrade(o.grading);
+    o.allocGal = bkAllocFromText(o.allocProducts);
+    return o;
+  });
+  return { rows: bkPrepare(raw), at: new Date(S.pulledAt) };
+}
+
+// live pull (same logic as the GLM inventory pull: v7 vessel report + v6 products, joined on vessel name)
+async function bkVget(path, accept) {
+  let r;
+  try { r = await fetch('/api/vintrace' + path, { headers: { Accept: accept }, credentials: 'same-origin' }); }
+  catch (e) { throw new Error('could not reach the dashboard API'); }
+  if (r.status === 401 || r.status === 403) throw new Error('not signed in, or no access (HTTP ' + r.status + ')');
+  if (r.status === 404) throw new Error('the Vintrace API proxy is not available on this host');
+  if (!r.ok) throw new Error('data request failed (HTTP ' + r.status + ')');
+  return r;
+}
+async function bkFetchV7() {
+  const out = [];
+  for (let off = 0; ; off += 200) {
+    const d = await (await bkVget('/v7/report/vessel-details-report?offset=' + off + '&limit=200&extraFields=allocations,costs,owner', 'application/json')).json();
+    const items = Array.isArray(d) ? d : (d.items || d.results || d.vessels || d.data || []);
+    out.push(...items);
+    if (items.length < 200) break;
+  }
+  if (!out.length) throw new Error('the v7 vessel report returned no vessels');
+  return out;
+}
+function bkParseV6(xmlText) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) throw new Error('the v6 products response was not valid XML');
+  const kids = (el, tag) => [...el.children].filter(n => n.tagName === tag);
+  const txt = (el, tag) => { const c = kids(el, tag)[0]; return c ? c.textContent : ''; };
+  const out = {};
+  kids(doc.documentElement, 'products').forEach(p => {
+    const f = {}; kids(p, 'fieldValuePairs').forEach(x => { f[txt(x, 'field')] = txt(x, 'value'); });
+    out[txt(p, 'vesselCode')] = { grading: bkGrade(f['Grading']), location: (f['Location'] || '').trim(), subAva: (f['Sub AVA'] || '').trim(), variety: (f['Variety'] || '').trim() };
+  });
+  return out;
+}
+function bkFromV7(vessels, v6) {
+  const raw = [];
+  vessels.forEach(v => {
+    const wb = v.wineBatch || {}, own = v.owner || {}, vol = v.volume || {}, cap = v.capacity || {}, ull = v.ullage || {};
+    const ttb = v.ttbDetails || {}, cost = v.cost || {}, x = (v6 && v6[v.name]) || {};
+    const allocs = v.allocations || [];
+    const gv = wb.grading && wb.grading.valueName;
+    raw.push({
+      vessel: v.name || '', vtype: v.vesselType || '', winery: (v.winery && v.winery.name) || '',
+      batchId: wb.id != null ? String(wb.id) : (wb.name || v.name), batch: wb.name || '', desc: (wb.description || '').trim(),
+      vintage: wb.vintage, variety: (wb.designatedVariety && wb.designatedVariety.name) || x.variety || '',
+      region: (wb.designatedRegion && wb.designatedRegion.name) || '',
+      subRegion: (wb.designatedSubRegion && wb.designatedSubRegion.name) || x.subAva || '',
+      program: (wb.program && (wb.program.name || wb.program)) || '',
+      grading: bkGrade(gv) != null ? bkGrade(gv) : (x.grading != null ? x.grading : null),
+      location: x.location || '', pstate: (v.productState && v.productState.name) || '',
+      gal: bkNum(vol.value), capacity: bkNum(cap.value), ullage: bkNum(ull.value),
+      owner: own.name || '', taxState: ttb.taxState || '', taxClass: (ttb.taxClass && ttb.taxClass.name) || '', bond: (ttb.bond && ttb.bond.name) || '',
+      cost: bkNum(cost.total), bev: (v.beverageType && v.beverageType.name) || '',
+      allocGal: allocs.reduce((s, a) => s + bkNum(a.allocationVolume && a.allocationVolume.value), 0),
+      allocProducts: allocs.length ? allocs.length + ' allocation' + (allocs.length > 1 ? 's' : '') : '',
+    });
+  });
+  return raw;
+}
+async function bkLoadLive() {
+  const [v7, v6xml] = await Promise.all([
+    bkFetchV7(),
+    bkVget('/v6/products/list', 'application/xml').then(r => r.text()).catch(() => null),
+  ]);
+  const v6 = v6xml ? bkParseV6(v6xml) : null;
+  const rows = bkPrepare(bkFromV7(v7, v6));
+  if (!rows.length) throw new Error('no GLM-owned wine found in the pull');
+  return { rows, at: new Date(), vessels: v7.length, noV6: !v6 };
+}
+
+async function bkLoad() {
+  if (BK.loading) return;
+  BK.loading = true;
+  try {
+    if (!BK.ready) {                       // paint the snapshot immediately
+      const s = bkFromSnapshot();
+      BK.rows = s.rows; BK.pulledAt = s.at; BK.src = 'snapshot';
+      BK.note = 'Trying the live pull…';
+      bkApplyData();
+    }
+    try {
+      const L = await bkLoadLive();
+      BK.rows = L.rows; BK.pulledAt = L.at; BK.src = 'live';
+      BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
+    } catch (e) {
+      BK.src = 'snapshot';
+      BK.note = 'Live pull unavailable: ' + e.message + '.';
+    }
+    bkApplyData();
+  } finally { BK.loading = false; }
+}
+async function bkRefresh() {
+  const btn = document.getElementById('refresh-btn');
+  const label = btn && btn.querySelector('.refresh-label');
+  if (btn) { btn.classList.add('refreshing'); btn.setAttribute('disabled', ''); }
+  if (label) label.textContent = 'Syncing…';
+  try {
+    const L = await bkLoadLive();
+    BK.rows = L.rows; BK.pulledAt = L.at; BK.src = 'live';
+    BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
+  } catch (e) {
+    BK.note = 'Live pull unavailable: ' + e.message + '. Showing ' + (BK.src === 'live' ? 'the last live pull' : 'the snapshot') + '.';
+  }
+  bkApplyData();
+  if (btn) { btn.classList.remove('refreshing'); btn.removeAttribute('disabled'); }
+  if (label) label.textContent = 'Refresh';
+}
+
+// ── filters ───────────────────────────────────────────────
+function bkFiltered(except) {
+  return BK.rows.filter(r => BK_FILTERS.every(f => {
+    if (f.k === except) return true;
+    const s = BK_SEL[f.k];
+    return !s || s.size === 0 || s.has(r[f.k]);
+  }));
+}
+function bkSortVals(k, vals) {
+  return k === 'vintage' ? vals.sort(bkVintageCmp) : vals.sort((a, b) => String(a).localeCompare(String(b)));
+}
+let bkOpenSf = null;
+function bkBuildFilterShell() {
+  const host = document.getElementById('bk-filter-list');
+  host.innerHTML = BK_FILTERS.map(f => `
+    <div class="sf-head" onclick="bkToggleSub('${f.k}')">
+      <span class="sf-label">${f.label}</span><span class="sf-arrow" id="bk-sf-arrow-${f.k}">▲</span>
+    </div>
+    <div class="sf-body" id="bk-sf-body-${f.k}">
+      <div class="sf-checklist bk-cl" id="bk-cl-${f.k}"></div>
+    </div>`).join('');
+}
+function bkUpdateFilterOptions() {
+  const snap = {}; BK_FILTERS.forEach(f => snap[f.k] = new Set(BK_SEL[f.k]));
+  BK_FILTERS.forEach(f => {
+    const reach = BK.rows.filter(r => BK_FILTERS.every(g => g.k === f.k || snap[g.k].size === 0 || snap[g.k].has(r[g.k])));
+    const vals = bkSortVals(f.k, [...new Set(reach.map(r => r[f.k]).filter(v => v !== '' && v != null && v !== 'Unknown'))]);
+    BK_SEL[f.k] = new Set([...snap[f.k]].filter(v => vals.includes(v)));
+    const cl = document.getElementById('bk-cl-' + f.k);
+    if (!cl) return;
+    const sel = BK_SEL[f.k];
+    cl.innerHTML = '';
+    const mk = (value, text, checked, cls) => {
+      const lab = document.createElement('label'); if (cls) lab.className = cls;
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.value = value; cb.checked = checked;
+      cb.addEventListener('change', () => bkOnCheck(f.k, value, cb.checked));
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + text));
+      cl.appendChild(lab);
+    };
+    mk('__all__', f.all, sel.size === 0, 'all-option');
+    vals.forEach(v => mk(v, v, sel.has(v)));
+  });
+}
+function bkOnCheck(k, value, checked) {
+  if (value === '__all__') { if (checked) BK_SEL[k].clear(); }
+  else if (checked) BK_SEL[k].add(value); else BK_SEL[k].delete(value);
+  bkUpdateFilterOptions(); bkRenderAll(); bkSavePrefs();
+}
+function bkToggleSub(k) {
+  if (bkOpenSf && bkOpenSf !== k) {
+    document.getElementById('bk-sf-body-' + bkOpenSf)?.classList.remove('open');
+    document.getElementById('bk-sf-arrow-' + bkOpenSf)?.classList.remove('open');
+    document.getElementById('bk-sf-body-' + bkOpenSf)?.previousElementSibling?.classList.remove('sf-head-open');
+  }
+  const body = document.getElementById('bk-sf-body-' + k), arrow = document.getElementById('bk-sf-arrow-' + k);
+  const opening = !body.classList.contains('open');
+  body.classList.toggle('open', opening); arrow.classList.toggle('open', opening);
+  body.previousElementSibling.classList.toggle('sf-head-open', opening);
+  bkOpenSf = opening ? k : null;
+}
+function bkReset() {
+  BK_FILTERS.forEach(f => BK_SEL[f.k].clear());
+  BK.sortCol = null; BK.sortDir = 1;
+  bkUpdateFilterOptions(); bkRenderAll(); bkSavePrefs();
+}
+
+// ── sidebar: widgets / charts / filters sections ──────────
+const BK_TOP = ['widgets', 'charts', 'filters'];
+function bkToggleSection(id) {
+  const body = document.getElementById('section-bk-' + id), arrow = document.getElementById('arrow-bk-' + id);
+  if (!body) return;
+  const opening = !body.classList.contains('open');
+  if (opening) {
+    BK_TOP.forEach(o => {
+      if (o === id) return;
+      document.getElementById('section-bk-' + o)?.classList.remove('open');
+      document.getElementById('arrow-bk-' + o)?.classList.remove('open');
+    });
+    body.classList.add('open'); arrow?.classList.add('open');
+    document.getElementById('sidebar')?.classList.toggle('filters-open', id === 'filters');
+  } else {
+    body.classList.remove('open'); arrow?.classList.remove('open');
+    if (id === 'filters') document.getElementById('sidebar')?.classList.remove('filters-open');
+  }
+}
+function bkToggleWidget(id) {
+  BK_KPI_VISIBLE[id] = !BK_KPI_VISIBLE[id];
+  bkApplyVisibility(); bkRenderAll(); bkSavePrefs();
+}
+function bkToggleChart(id) {
+  BK_CHART_VISIBLE[id] = !BK_CHART_VISIBLE[id];
+  bkApplyVisibility(); bkRenderAll(); bkSavePrefs();
+}
+function bkApplyVisibility() {
+  BK_KPI_IDS.forEach(id => {
+    document.getElementById('bk-vis-kpi-' + id)?.classList.toggle('hidden-chart', !BK_KPI_VISIBLE[id]);
+    const el = document.getElementById('bk-kpi-' + id);
+    if (el) el.style.display = BK_KPI_VISIBLE[id] ? '' : 'none';
+  });
+  BK_CHART_IDS.forEach(id => {
+    document.getElementById('bk-slot-' + id)?.classList.toggle('slot-hidden', !BK_CHART_VISIBLE[id]);
+    document.getElementById('bk-vis-' + id)?.classList.toggle('hidden-chart', !BK_CHART_VISIBLE[id]);
+  });
+  const grid = document.getElementById('bk-kpi-grid');
+  const n = BK_KPI_IDS.filter(id => BK_KPI_VISIBLE[id]).length;
+  if (grid) grid.style.gridTemplateColumns = window.innerWidth > 768 ? `repeat(${Math.max(1, n)}, 1fr)` : '';
+}
+function bkSetToggle(chart, val) {
+  BK_TOGGLES[chart] = val;
+  document.querySelectorAll(`[id^="bk-tog-${chart}-"]`).forEach(b => b.classList.toggle('active', b.id === `bk-tog-${chart}-${val}`));
+  bkRenderChart(chart, bkFiltered());
+  bkSavePrefs();
+}
+
+// ── rendering ─────────────────────────────────────────────
+const bkSum = (d, f) => d.reduce((s, r) => s + f(r), 0);
+const bkMetric = (r, m) => m === 'gal' ? r.gal : m === 'book' ? r.book : (r.fmv || 0);
+const BK_MLBL = { gal: 'Gallons', book: 'Book Value', fmv: 'FMV' };
+const bkAxisFmt = (v, m) => m === 'gal' ? (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : v) : fmtK(v);
+const bkTipFmt = (v, m) => m === 'gal' ? fmtN(v) + ' gal' : fmtK(v);
+
+function bkMk(id, cfg) {
+  if (BK.charts[id]) { BK.charts[id].destroy(); delete BK.charts[id]; }
+  const el = document.getElementById(id);
+  if (!el) return;
+  BK.charts[id] = new Chart(el.getContext('2d'), cfg);
+}
+function bkBline(rows) {
+  return rows.map(([l, v]) => `<span class="bline-label">${esc(l)}:</span><span class="bline-val">${esc(v)}</span>`).join('');
+}
+function bkRenderKpis(d) {
+  const gal = bkSum(d, r => r.gal), book = bkSum(d, r => r.book), fmv = bkSum(d, r => r.fmv || 0);
+  const unal = bkSum(d, r => r.unalloc), alloc = bkSum(d, r => r.allocGal);
+  const ungradedGal = bkSum(d, r => r.fmv == null ? r.gal : 0);
+  const MAIN = ['Red', 'White', 'Rosé'];
+  const grp = n => n === 'Other' ? d.filter(r => !MAIN.includes(r.bev)) : d.filter(r => r.bev === n);
+  const names = ['Red', 'White', 'Rosé', 'Other'];
+  const set = (id, val, brk) => {
+    const v = document.getElementById('bk-k-' + id), b = document.getElementById('bk-k-' + id + '-breakdown');
+    if (v) v.textContent = val; if (b) b.innerHTML = bkBline(brk);
+  };
+  set('gal', bkGalFmt(gal), names.map(n => [n, bkGalFmt(bkSum(grp(n), r => r.gal))]));
+  set('book', bkMoney(book), names.map(n => [n, bkMoney(bkSum(grp(n), r => r.book))]));
+  set('fmv', bkMoney(fmv), [['Red', bkMoney(bkSum(grp('Red'), r => r.fmv || 0))], ['White', bkMoney(bkSum(grp('White'), r => r.fmv || 0))],
+    ['Other', bkMoney(bkSum(d.filter(r => r.bev !== 'Red' && r.bev !== 'White'), r => r.fmv || 0))], ['Ungraded', bkGalFmt(ungradedGal) + ' gal']]);
+  set('unalloc', bkGalFmt(unal), [['Allocated', bkGalFmt(alloc)], ['% Alloc.', gal > 0 ? (alloc / gal * 100).toFixed(0) + '%' : '—'],
+    ['Vessels', fmtN(d.length)], ['Batches', fmtN(new Set(d.map(r => r.batchId)).size)]]);
+  set('cpg', gal > 0 ? '$' + (book / gal).toFixed(2) : '—', names.map(n => { const g = grp(n), gg = bkSum(g, r => r.gal); return [n, gg > 0 ? '$' + (bkSum(g, r => r.book) / gg).toFixed(2) : '—']; }));
+  requestAnimationFrame(bkScaleKpis);
+}
+function bkScaleKpis() {
+  document.querySelectorAll('.bk-kpi').forEach(kpi => {
+    if (kpi.offsetHeight < 20 || kpi.style.display === 'none') return;
+    const bd = kpi.querySelector('.kpi-breakdown'); if (!bd) return;
+    const vals = bd.querySelectorAll('.bline-val');
+    const lines = [...bd.querySelectorAll('.bline-label')].map((l, i) => l.textContent.length + (vals[i] ? vals[i].textContent.length : 0) + 1);
+    const maxCh = Math.max(12, ...lines);
+    const avail = kpi.offsetHeight - 31 - 14 - 4;
+    const lineH = (avail / 4) * 0.85;
+    const fs = Math.max(8, Math.min(13, lineH, bd.clientWidth / (maxCh * 0.6)));
+    bd.querySelectorAll('.bline-label, .bline-val').forEach(el => el.style.fontSize = fs.toFixed(1) + 'px');
+  });
+}
+
+function bkStackedBar(canvasId, d, keyFn, labels, metric, horizontal) {
+  const ds = BK_STATUS_ORDER.map(st => ({
+    label: st, backgroundColor: BK_STATUS_COLORS[st], borderRadius: 2,
+    data: labels.map(l => d.filter(r => keyFn(r) === l && r.status === st).reduce((s, r) => s + bkMetric(r, metric), 0)),
+  }));
+  bkMk(canvasId, {
+    type: 'bar', data: { labels, datasets: ds },
+    options: {
+      indexAxis: horizontal ? 'y' : 'x', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { font: { family: FONT, size: 9 }, color: '#1c1712', boxWidth: 10 } },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${bkTipFmt(c.raw, metric)}` } } },
+      scales: {
+        x: { stacked: true, ticks: { ...TICK_STYLE, maxRotation: horizontal ? 0 : 35, callback: horizontal ? (v => bkAxisFmt(v, metric)) : undefined }, grid: horizontal ? GRID_STYLE : { display: false } },
+        y: { stacked: true, ticks: { ...TICK_STYLE, callback: horizontal ? undefined : (v => bkAxisFmt(v, metric)) }, grid: horizontal ? { display: false } : GRID_STYLE },
+      },
+    },
+  });
+}
+function bkTopLabels(d, key, metric, n) {
+  const m = {}; d.forEach(r => { m[r[key]] = (m[r[key]] || 0) + bkMetric(r, metric); });
+  return Object.keys(m).sort((a, b) => m[b] - m[a]).slice(0, n);
+}
+
+function bkRenderChart(id, d) {
+  if (!BK_CHART_VISIBLE[id]) return;
+  const t = BK_TOGGLES[id];
+  if (id === 'vint') {
+    const labels = [...new Set(d.map(r => r.vintage))].sort((a, b) => -bkVintageCmp(a, b));
+    document.getElementById('bk-vint-title').textContent = BK_MLBL[t] + ' by Vintage';
+    bkStackedBar('bk-c-vint', d, r => r.vintage, labels, t, false);
+  } else if (id === 'donut') {
+    const key = t === 'bev' ? 'bev' : t === 'vtype' ? 'vtype' : 'prog';
+    document.getElementById('bk-donut-title').textContent = 'Gallons by ' + (t === 'bev' ? 'Beverage Type' : t === 'vtype' ? 'Vessel Type' : 'Program');
+    const agg = {}; d.forEach(r => { agg[r[key]] = (agg[r[key]] || 0) + r.gal; });
+    const keys = Object.keys(agg).sort((a, b) => agg[b] - agg[a]);
+    const total = keys.reduce((s, k) => s + agg[k], 0);
+    bkMk('bk-c-donut', {
+      type: 'doughnut',
+      data: { labels: keys, datasets: [{ data: keys.map(k => agg[k]), borderWidth: 3, borderColor: '#fff',
+        backgroundColor: keys.map((k, i) => (key === 'bev' && BK_BEV_COLORS[k]) || AVA_PALETTE[i % AVA_PALETTE.length]) }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: '40%', layout: { padding: 4 },
+        plugins: { legend: { position: 'right', labels: { font: { family: FONT, size: 9 }, color: '#1c1712', padding: 12, boxWidth: 10 } },
+          tooltip: { callbacks: { label: c => ` ${c.label}: ${fmtN(c.raw)} gal (${total > 0 ? (c.raw / total * 100).toFixed(1) : 0}%)` } } } },
+    });
+  } else if (id === 'var') {
+    document.getElementById('bk-var-title').textContent = BK_MLBL[t] + ' by Variety';
+    bkStackedBar('bk-c-var', d, r => r.variety, bkTopLabels(d, 'variety', t, 12), t, true);
+  } else if (id === 'reg') {
+    document.getElementById('bk-reg-title').textContent = BK_MLBL[t] + ' by Region';
+    bkStackedBar('bk-c-reg', d, r => r.region, bkTopLabels(d, 'region', t, 12), t, true);
+  } else if (id === 'cpg') {
+    document.getElementById('bk-cpg-title').textContent = (t === 'cost' ? 'Wtd. Avg Cost $/Gal' : 'Wtd. Avg FMV $/Gal (graded)') + ' by Variety';
+    const m = {};
+    d.forEach(r => {
+      const o = m[r.variety] || (m[r.variety] = { n: 0, g: 0 });
+      if (t === 'cost') { o.n += r.book; o.g += r.gal; } else if (r.fmv != null) { o.n += r.fmv; o.g += r.gal; }
+    });
+    const keys = Object.keys(m).filter(k => m[k].g > 0).sort((a, b) => m[b].n / m[b].g - m[a].n / m[a].g).slice(0, 14);
+    bkMk('bk-c-cpg', {
+      type: 'bar', data: { labels: keys, datasets: [{ label: '$/gal', data: keys.map(k => m[k].n / m[k].g), backgroundColor: '#6b1f2a', borderRadius: 2 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => ' $' + c.raw.toFixed(2) + ' / gal' } } },
+        scales: { x: { ticks: { ...TICK_STYLE, callback: v => '$' + v }, grid: GRID_STYLE }, y: { ticks: TICK_STYLE, grid: { display: false } } } },
+    });
+  } else if (id === 'prog') {
+    const m = {}; d.forEach(r => { const o = m[r.variety] || (m[r.variety] = { a: 0, g: 0 }); o.a += r.allocGal; o.g += r.gal; });
+    const list = Object.entries(m).map(([n, o]) => ({ n, pct: o.g > 0 ? o.a / o.g : 0, a: o.a, g: o.g })).sort((x, y) => y.pct - x.pct || y.g - x.g);
+    document.getElementById('bk-prog-list').innerHTML = list.map(v => `
+      <div class="prog-item"><div class="prog-meta"><span class="prog-name">${esc(v.n)}</span>
+      <span class="prog-stat">${(v.pct * 100).toFixed(0)}% · ${fmtN(v.a)}/${fmtN(v.g)} gal</span></div>
+      <div class="prog-bg"><div class="prog-fill" style="width:${v.pct * 100}%"></div></div></div>`).join('');
+  } else if (id === 'loc') {
+    document.getElementById('bk-loc-title').textContent = BK_MLBL[t] + ' by Location';
+    const m = {}; d.forEach(r => { m[r.location] = (m[r.location] || 0) + bkMetric(r, t); });
+    const list = Object.entries(m).sort((a, b) => b[1] - a[1]);
+    const max = list.length ? list[0][1] : 1;
+    document.getElementById('bk-loc-list').innerHTML = list.map(([n, v]) => `
+      <div class="rev-item"><div class="rev-meta"><span class="rev-name">${esc(n)}</span><span class="rev-stat">${bkTipFmt(v, t)}</span></div>
+      <div class="rev-bg"><div class="rev-fill" style="width:${max > 0 ? v / max * 100 : 0}%"></div></div></div>`).join('');
+  }
+}
+
+const BK_COLS = [
+  ['vessel', 'Vessel', ''], ['batch', 'Batch', ''], ['vintage', 'Vintage', ''], ['variety', 'Variety', ''], ['region', 'Region', ''],
+  ['location', 'Location', ''], ['vtype', 'Type', ''], ['gal', 'Gallons', 'r'], ['cpg', 'Cost $/Gal', 'r'], ['book', 'Book $', 'r'],
+  ['grading', 'Grade $/Gal', 'r'], ['fmv', 'FMV $', 'r'], ['allocGal', 'Alloc. Gal', 'r'], ['status', 'Allocation', ''], ['prog', 'Program', ''],
+  ['bev', 'Beverage', ''], ['owner', 'Owner', ''], ['winery', 'Winery', ''], ['taxClass', 'Tax Class', ''], ['pstate', 'Product State', ''],
+];
+function bkCell(r, k) {
+  switch (k) {
+    case 'gal': case 'allocGal': return fmtN(r[k]);
+    case 'cpg': return r.cpg > 0 ? '$' + r.cpg.toFixed(2) : '—';
+    case 'grading': return r.grading == null ? '—' : '$' + r.grading.toFixed(2);
+    case 'book': return r.book > 0 ? fmtK(r.book) : '—';
+    case 'fmv': return r.fmv == null ? '—' : fmtK(r.fmv);
+    case 'status': return `<span class="pill p-${r.status === 'Allocated' ? 'alloc' : r.status === 'Partial' ? 'partial' : 'unalloc'}">${esc(r.status)}</span>`;
+    default: return esc(r[k] || '');
+  }
+}
+function bkRenderTable(d) {
+  const head = document.getElementById('bk-tbl-head');
+  head.innerHTML = '<tr>' + BK_COLS.map(([k, l, c]) => `<th data-col="${k}" class="${c}${BK.sortCol === k ? (BK.sortDir > 0 ? ' asc' : ' desc') : ''}">${l}</th>`).join('') + '</tr>';
+  head.querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+    const k = th.dataset.col;
+    if (BK.sortCol !== k) { BK.sortCol = k; BK.sortDir = 1; } else if (BK.sortDir > 0) BK.sortDir = -1; else { BK.sortCol = null; BK.sortDir = 1; }
+    bkRenderTable(bkFiltered());
+  }));
+  let rows = d.slice();
+  if (BK.sortCol) {
+    const k = BK.sortCol, dir = BK.sortDir;
+    rows.sort((a, b) => {
+      const x = a[k], y = b[k];
+      if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * dir;
+    });
+  } else {
+    rows.sort((a, b) => bkVintageCmp(a.vintage, b.vintage) || String(a.batch).localeCompare(String(b.batch)) || String(a.vessel).localeCompare(String(b.vessel)));
+  }
+  document.getElementById('bk-tbl-body').innerHTML = rows.map(r =>
+    '<tr>' + BK_COLS.map(([k, , c]) => `<td${c ? ' class="r"' : ''}>${bkCell(r, k)}</td>`).join('') + '</tr>').join('');
+  const tot = { gal: bkSum(d, r => r.gal), book: bkSum(d, r => r.book), fmv: bkSum(d, r => r.fmv || 0), alloc: bkSum(d, r => r.allocGal) };
+  document.getElementById('bk-tbl-foot').innerHTML = '<tr>' + BK_COLS.map(([k, , c]) => {
+    const v = k === 'vessel' ? 'Total' : k === 'gal' ? fmtN(tot.gal) : k === 'book' ? fmtK(tot.book) : k === 'fmv' ? fmtK(tot.fmv)
+      : k === 'allocGal' ? fmtN(tot.alloc) : k === 'cpg' ? (tot.gal > 0 ? '$' + (tot.book / tot.gal).toFixed(2) : '') : '';
+    return `<td${c ? ' class="r"' : ''}>${v}</td>`;
+  }).join('') + '</tr>';
+  document.getElementById('bk-tbl-badge').textContent = d.length + ' Vessels';
+}
+function bkRenderStatus() {
+  const el = document.getElementById('bk-status');
+  if (!el) return;
+  const when = BK.pulledAt ? BK.pulledAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+  el.className = 'bk-status ' + (BK.src === 'live' ? 'ok' : 'warn');
+  el.textContent = (BK.src === 'live' ? 'Live · ' : 'Snapshot · ') + 'Vintrace data as of ' + when + '. ' + BK.note;
+  if (currentMode === 'bulk') bkSetHeader();
+}
+function bkSetHeader() {
+  const src = document.getElementById('live-src'), file = document.getElementById('live-file'), sync = document.getElementById('sync-time');
+  if (src) src.textContent = BK.src === 'live' ? 'Live · Vintrace' : 'Snapshot · Vintrace';
+  if (file) { file.textContent = ''; file.title = ''; }
+  if (sync && BK.pulledAt) sync.textContent = BK.pulledAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const fc = document.getElementById('footer-count'); if (fc) fc.textContent = String(bkFiltered().length);
+}
+function bkRenderAll() {
+  if (!BK.rows.length) return;
+  const d = bkFiltered();
+  bkRenderKpis(d);
+  BK_CHART_IDS.forEach(id => bkRenderChart(id, d));
+  bkRenderTable(d);
+  if (currentMode === 'bulk') bkSetHeader();
+}
+function bkApplyData() {
+  bkUpdateFilterOptions();
+  bkApplyVisibility();
+  bkRenderStatus();
+  if (currentMode === 'bulk') bkRenderAll();
+  BK.ready = true;
+}
+
+// ── chart drag-and-drop (desktop) ─────────────────────────
+function bkInitDrag() {
+  const grid = document.getElementById('bk-chart-grid');
+  if (!grid || window.matchMedia('(hover: none) and (pointer: coarse)').matches) return;
+  let src = null;
+  grid.querySelectorAll('.chart-slot').forEach(s => s.setAttribute('draggable', 'true'));
+  grid.addEventListener('dragstart', e => {
+    const s = e.target.closest('.chart-slot'); if (!s) return;
+    if (e.target.closest('.tog, .toggle-wrap, button')) { e.preventDefault(); return; }
+    src = s; s.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', s.id); } catch (_) {}
+  });
+  grid.addEventListener('dragover', e => { e.preventDefault(); const s = e.target.closest('.chart-slot'); grid.querySelectorAll('.drag-over').forEach(x => x.classList.remove('drag-over')); if (s && s !== src) s.classList.add('drag-over'); });
+  grid.addEventListener('drop', e => {
+    e.preventDefault(); const s = e.target.closest('.chart-slot');
+    if (s && src && s !== src) {
+      const kids = [...grid.children];
+      if (kids.indexOf(src) < kids.indexOf(s)) s.after(src); else s.before(src);
+    }
+    grid.querySelectorAll('.drag-over, .dragging').forEach(x => x.classList.remove('drag-over', 'dragging'));
+    src = null; bkRenderAll();
+  });
+  grid.addEventListener('dragend', () => { grid.querySelectorAll('.drag-over, .dragging').forEach(x => x.classList.remove('drag-over', 'dragging')); src = null; });
+}
+
+// ── prefs ─────────────────────────────────────────────────
+function bkSavePrefs() {
+  try {
+    const filters = {}; BK_FILTERS.forEach(f => { if (BK_SEL[f.k].size) filters[f.k] = [...BK_SEL[f.k]]; });
+    localStorage.setItem(BK_PREF_KEY, JSON.stringify({ kpi: BK_KPI_VISIBLE, charts: BK_CHART_VISIBLE, toggles: BK_TOGGLES, filters }));
+  } catch (e) { /* storage unavailable */ }
+}
+function bkLoadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(BK_PREF_KEY) || 'null'); if (!p) return;
+    Object.assign(BK_KPI_VISIBLE, p.kpi || {}); Object.assign(BK_CHART_VISIBLE, p.charts || {}); Object.assign(BK_TOGGLES, p.toggles || {});
+    Object.entries(p.filters || {}).forEach(([k, v]) => { if (BK_SEL[k]) BK_SEL[k] = new Set(v); });
+  } catch (e) { /* ignore corrupt prefs */ }
+  Object.entries(BK_TOGGLES).forEach(([c, v]) => document.querySelectorAll(`[id^="bk-tog-${c}-"]`).forEach(b => b.classList.toggle('active', b.id === `bk-tog-${c}-${v}`)));
+}
+
+// ── mode switch (Grapes | Bulk) ───────────────────────────
+let currentMode = 'grapes';
+function setMode(m) {
+  currentMode = m;
+  const bulk = m === 'bulk';
+  document.getElementById('pane-grapes').style.display = bulk ? 'none' : '';
+  document.getElementById('pane-bulk').style.display = bulk ? '' : 'none';
+  document.getElementById('side-grapes').classList.toggle('side-hidden', bulk);
+  document.getElementById('side-bulk').classList.toggle('side-hidden', !bulk);
+  document.getElementById('mode-btn-grapes').classList.toggle('active', !bulk);
+  document.getElementById('mode-btn-bulk').classList.toggle('active', bulk);
+  document.getElementById('sidebar')?.classList.remove('filters-open');
+  const sub = document.querySelector('.subtitle'); if (sub) sub.textContent = bulk ? 'Bulk Wine' : '2027 Vintage';
+  const ft = document.getElementById('footer-text');
+  if (ft) ft.textContent = bulk ? 'Kylix Vineyards · Bulk Wine Inventory · Vintrace' : 'Kylix Vineyards · 2027 Grape Sales Database · SharePoint Live';
+  const fl = document.getElementById('footer-label'); if (fl) fl.textContent = bulk ? 'vessels' : 'records';
+  try { localStorage.setItem(BK_MODE_KEY, m); } catch (e) {}
+  if (bulk) {
+    window._grapeSyncText = document.getElementById('sync-time')?.textContent;
+    requestAnimationFrame(() => { bkApplyVisibility(); bkRenderAll(); bkSetHeader(); });
+  } else {
+    const src = document.getElementById('live-src'); if (src) src.textContent = 'Live · SharePoint';
+    const fc = document.getElementById('footer-count'); if (fc && typeof getFilteredData === 'function') { try { fc.textContent = String(getFilteredData().length); } catch (e) {} }
+    const sync = document.getElementById('sync-time'); if (sync && window._grapeSyncText) sync.textContent = window._grapeSyncText;
+    requestAnimationFrame(() => {
+      if (typeof scaleKpiText === 'function') scaleKpiText();
+      if (typeof updateKpiGrid === 'function') updateKpiGrid();
+      if (typeof chartInstances !== 'undefined') Object.values(chartInstances).forEach(ch => { try { ch.resize(); } catch (e) {} });
+      if (typeof mapInstance !== 'undefined' && mapInstance && typeof activeTab !== 'undefined' && activeTab === 'map') mapInstance.invalidateSize({ animate: false });
+    });
+  }
+}
+
+// ── init ──────────────────────────────────────────────────
+function bkInit() {
+  bkBuildFilterShell();
+  bkLoadPrefs();
+  bkInitDrag();
+  bkApplyVisibility();
+  window.addEventListener('resize', () => { bkApplyVisibility(); if (currentMode === 'bulk') requestAnimationFrame(bkScaleKpis); });
+  bkLoad();
+  let m = 'grapes';
+  try { m = localStorage.getItem(BK_MODE_KEY) || 'grapes'; } catch (e) {}
+  if (m === 'bulk') setMode('bulk');
+}
+bkInit();
 </script>
 </body>
 </html>
