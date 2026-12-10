@@ -1696,8 +1696,8 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
         <div class="card">
           <div class="card-head">
             <span class="drag-handle" title="Drag to reorder">⠿</span>
-            <div class="card-title" id="bk-donut-title">Gallons by Beverage Type</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-donut-bev" onclick="bkSetToggle('donut','bev')">Beverage</button><button class="tog" id="bk-tog-donut-vtype" onclick="bkSetToggle('donut','vtype')">Vessel</button><button class="tog" id="bk-tog-donut-prog" onclick="bkSetToggle('donut','prog')">Program</button></div>
+            <div class="card-title" id="bk-donut-title">Gallons by Type</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-donut-bev" onclick="bkSetToggle('donut','bev')">Type</button><button class="tog" id="bk-tog-donut-vtype" onclick="bkSetToggle('donut','vtype')">Vessel</button><button class="tog" id="bk-tog-donut-prog" onclick="bkSetToggle('donut','prog')">Program</button></div>
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-donut"></canvas></div>
@@ -4243,15 +4243,15 @@ const BK_MODE_KEY = 'kylix_sales_mode_v1';
 const BK = { rows: [], src: 'snapshot', pulledAt: null, charts: {}, sortCol: null, sortDir: 1, loading: false, ready: false, note: '' };
 
 const BK_FILTERS = [
+  { k: 'status',   label: 'Allocation',  all: 'All' },
   { k: 'owner',    label: 'Owner',       all: 'All Owners' },
   { k: 'vintage',  label: 'Vintage',     all: 'All Vintages' },
   { k: 'variety',  label: 'Variety',     all: 'All Varieties' },
   { k: 'region',   label: 'Region',      all: 'All Regions' },
   { k: 'location', label: 'Location',    all: 'All Locations' },
   { k: 'winery',   label: 'Winery',      all: 'All Wineries' },
-  { k: 'bev',      label: 'Beverage',    all: 'All Types' },
-  { k: 'vtype',    label: 'Vessel Type', all: 'All Vessels' },
-  { k: 'status',   label: 'Allocation',  all: 'All' },
+  { k: 'bev',      label: 'Type',        all: 'All Types' },
+  { k: 'vtype',    label: 'Vessel',      all: 'All Vessels' },
   { k: 'prog',     label: 'Program',     all: 'All Programs' },
 ];
 const BK_SEL = {};                       // filter key -> Set of selected values (empty = all)
@@ -4265,7 +4265,7 @@ const BK_TOGGLES = { vint: 'gal', donut: 'bev', var: 'gal', reg: 'gal', loc: 'ga
 
 const BK_STATUS_ORDER = ['Allocated', 'Partial', 'Unallocated'];
 const BK_STATUS_COLORS = { Allocated: '#3d5c38', Partial: '#b8881e', Unallocated: '#6b1f2a' };
-const BK_BEV_COLORS = { Red: '#6b1f2a', White: '#d9aa4a', 'Rosé': '#c9788a', Sparkling: '#4a7c9e', Concentrate: '#7e7060' };
+const BK_BEV_COLORS = { Red: '#6b1f2a', White: '#d9aa4a', 'Rosé': '#c9788a', Sparkling: '#4a7c9e', Port: '#5c3a5e', Concentrate: '#7e7060' };
 
 // ── helpers ───────────────────────────────────────────────
 const bkNum = x => { const n = parseFloat(String(x == null ? '' : x).replace(/[$,\s]/g, '')); return isFinite(n) ? n : 0; };
@@ -4285,6 +4285,14 @@ function bkProgStatus(p) {
   if (s.includes('SPOT')) return 'Spot';
   return 'Other';
 }
+function bkTypeName(bevCol, desc) {
+  // 1) Beverage Type column, 2) WineBatch Description overrides for sparkling / port / rose
+  const d = String(desc || '');
+  if (/sparkling/i.test(d)) return 'Sparkling';
+  if (/\bport\b/i.test(d)) return 'Port';
+  if (/\bros[eé]\b/i.test(d)) return 'Rosé';
+  return bkBevName(bevCol);
+}
 function bkBevName(b) {
   const s = String(b || '').trim(), u = s.toUpperCase();
   if (u === 'ROSE' || u === 'ROSÉ') return 'Rosé';
@@ -4293,6 +4301,16 @@ function bkBevName(b) {
   if (u === 'SPARKLING') return 'Sparkling';
   if (u === 'CONCENTRATE') return 'Concentrate';
   return s || 'Other';
+}
+function bkLocName(l) {
+  const s = String(l || '').trim();
+  if (!s) return 'Unknown';
+  return /^SWW\b/i.test(s) ? 'Shandon Wine Works' : s;
+}
+function bkAllocNames(t) {   // "Barons Creek Velvet Blend(1946.99gal)" -> "Barons Creek Velvet Blend"
+  const out = []; const re = /([^()]+?)\s*\(([\d.]+)\s*gal\)/g; let m;
+  while ((m = re.exec(String(t || '')))) { const n = m[1].replace(/^[\s,;|]+/, '').trim(); if (n) out.push(n); }
+  return out.join('; ');
 }
 function bkAllocFromText(t) {
   let a = 0; const re = /\(([\d.]+)\s*gal\)/g; let m;
@@ -4327,16 +4345,16 @@ function bkPrepare(raw) {
         vintage: String(r.vintage || 'NV').trim(),
         variety: (r.variety || '').trim() || 'Unknown',
         region: (r.region || '').trim() || 'Unknown',
-        location: (r.location || '').trim() || 'Unknown',
+        location: bkLocName(r.location),
         owner: (r.owner || '').trim(),
         winery: (r.winery || '').trim() || 'Unknown',
         vtype: (r.vtype || '').trim() || 'Unknown',
-        bev: bkBevName(r.bev),
+        bev: bkTypeName(r.bev, r.desc),
         book,
         cpg: r.gal > 0 ? book / r.gal : 0,
         fmv: r.grading == null ? null : r.gal * r.grading,
         allocGal, unalloc: Math.max(0, r.gal - allocGal),
-        status, prog: bkProgStatus(r.program),
+        status, prog: bkProgStatus(r.program), allocProd: bkAllocNames(r.allocProducts),
       };
     });
 }
@@ -4390,7 +4408,7 @@ function bkFromV7(vessels, v6) {
     const wb = v.wineBatch || {}, own = v.owner || {}, vol = v.volume || {}, cap = v.capacity || {}, ull = v.ullage || {};
     const ttb = v.ttbDetails || {}, cost = v.cost || {}, x = (v6 && v6[v.name]) || {};
     const allocs = v.allocations || [];
-    const gv = wb.grading && wb.grading.valueName;
+    const gv = wb.grading && (typeof wb.grading === 'object' ? (wb.grading.valueName || wb.grading.name) : wb.grading);
     raw.push({
       vessel: v.name || '', vtype: v.vesselType || '', winery: (v.winery && v.winery.name) || '',
       batchId: wb.id != null ? String(wb.id) : (wb.name || v.name), batch: wb.name || '', desc: (wb.description || '').trim(),
@@ -4404,10 +4422,25 @@ function bkFromV7(vessels, v6) {
       owner: own.name || '', taxState: ttb.taxState || '', taxClass: (ttb.taxClass && ttb.taxClass.name) || '', bond: (ttb.bond && ttb.bond.name) || '',
       cost: bkNum(cost.total), bev: (v.beverageType && v.beverageType.name) || '',
       allocGal: allocs.reduce((s, a) => s + bkNum(a.allocationVolume && a.allocationVolume.value), 0),
-      allocProducts: allocs.length ? allocs.length + ' allocation' + (allocs.length > 1 ? 's' : '') : '',
+      allocProducts: allocs.map(a => {
+        const n = bkAllocName(a);
+        return n ? n + '(' + bkNum(a.allocationVolume && a.allocationVolume.value) + 'gal)' : '';
+      }).filter(Boolean).join(', '),
     });
   });
   return raw;
+}
+function bkAllocName(a) {   // v7 allocation product name = allocations[].product.name (confirmed from the Automator export); other keys are fallbacks
+  if (!a) return '';
+  const direct = (a.product && a.product.name) || a.productName || (a.allocationProduct && a.allocationProduct.name) ||
+    (a.designatedProduct && a.designatedProduct.name) || (a.allocation && a.allocation.name) || a.name || a.description || '';
+  if (direct) return String(direct);
+  for (const k of Object.keys(a)) {
+    if (/volume|percent|date|id$/i.test(k)) continue;
+    const v = a[k];
+    if (v && typeof v === 'object' && typeof v.name === 'string' && v.name) return v.name;
+  }
+  return '';
 }
 async function bkLoadLive() {
   const [v7, v6xml] = await Promise.all([
@@ -4654,7 +4687,7 @@ function bkRenderChart(id, d) {
     bkStackedBar('bk-c-vint', d, r => r.vintage, labels, t, false);
   } else if (id === 'donut') {
     const key = t === 'bev' ? 'bev' : t === 'vtype' ? 'vtype' : 'prog';
-    document.getElementById('bk-donut-title').textContent = 'Gallons by ' + (t === 'bev' ? 'Beverage Type' : t === 'vtype' ? 'Vessel Type' : 'Program');
+    document.getElementById('bk-donut-title').textContent = 'Gallons by ' + (t === 'bev' ? 'Type' : t === 'vtype' ? 'Vessel' : 'Program');
     const agg = {}; d.forEach(r => { agg[r[key]] = (agg[r[key]] || 0) + r.gal; });
     const keys = Object.keys(agg).sort((a, b) => agg[b] - agg[a]);
     const total = keys.reduce((s, k) => s + agg[k], 0);
@@ -4705,10 +4738,10 @@ function bkRenderChart(id, d) {
 }
 
 const BK_COLS = [
-  ['vessel', 'Vessel', ''], ['batch', 'Batch', ''], ['vintage', 'Vintage', ''], ['variety', 'Variety', ''], ['region', 'Region', ''],
-  ['location', 'Location', ''], ['vtype', 'Type', ''], ['gal', 'Gallons', 'r'], ['cpg', 'Cost $/Gal', 'r'], ['book', 'Book $', 'r'],
-  ['grading', 'Grade $/Gal', 'r'], ['fmv', 'FMV $', 'r'], ['allocGal', 'Alloc. Gal', 'r'], ['status', 'Allocation', ''], ['prog', 'Program', ''],
-  ['bev', 'Beverage', ''], ['owner', 'Owner', ''], ['winery', 'Winery', ''], ['taxClass', 'Tax Class', ''], ['pstate', 'Product State', ''],
+  ['vessel', 'Vessel ID', ''], ['batch', 'Batch', ''], ['vintage', 'Vintage', ''], ['variety', 'Variety', ''], ['region', 'Region', ''],
+  ['location', 'Location', ''], ['vtype', 'Vessel', ''], ['gal', 'Gallons', 'r'], ['cpg', 'Cost $/Gal', 'r'], ['book', 'Book $', 'r'],
+  ['grading', 'Grade $/Gal', 'r'], ['fmv', 'FMV $', 'r'], ['allocGal', 'Alloc. Gal', 'r'], ['status', 'Allocation', ''], ['prog', 'Program', ''], ['allocProd', 'Allocation Product', ''],
+  ['bev', 'Type', ''], ['owner', 'Owner', ''], ['winery', 'Winery', ''], ['taxClass', 'Tax Class', ''], ['pstate', 'Product State', ''],
 ];
 function bkCell(r, k) {
   switch (k) {
