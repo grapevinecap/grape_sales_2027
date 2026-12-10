@@ -1371,7 +1371,6 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
         <div class="collapsible-body" id="section-bk-widgets">
           <button class="vis-btn" id="bk-vis-kpi-gal"     onclick="bkToggleWidget('gal')"><span class="vis-dot"></span>Total Gallons</button>
           <button class="vis-btn" id="bk-vis-kpi-book"    onclick="bkToggleWidget('book')"><span class="vis-dot"></span>Book Value</button>
-          <button class="vis-btn" id="bk-vis-kpi-fmv"     onclick="bkToggleWidget('fmv')"><span class="vis-dot"></span>Fair Market Value</button>
           <button class="vis-btn" id="bk-vis-kpi-unalloc" onclick="bkToggleWidget('unalloc')"><span class="vis-dot"></span>Unallocated Gallons</button>
           <button class="vis-btn" id="bk-vis-kpi-cpg"     onclick="bkToggleWidget('cpg')"><span class="vis-dot"></span>Wtd. Avg Cost $/Gal</button>
         </div>
@@ -1656,13 +1655,6 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="kpi-breakdown" id="bk-k-book-breakdown"></div>
         </div>
       </div>
-      <div class="kpi bk-kpi k-sage" id="bk-kpi-fmv">
-        <div class="kpi-lbl">Fair Market Value</div>
-        <div class="kpi-body">
-          <div class="kpi-val" id="bk-k-fmv">—</div>
-          <div class="kpi-breakdown" id="bk-k-fmv-breakdown"></div>
-        </div>
-      </div>
       <div class="kpi bk-kpi k-dust" id="bk-kpi-unalloc">
         <div class="kpi-lbl">Unallocated Gallons</div>
         <div class="kpi-body">
@@ -1684,7 +1676,7 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="card-head">
             <span class="drag-handle" title="Drag to reorder">⠿</span>
             <div class="card-title" id="bk-vint-title">Gallons by Vintage</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-vint-gal" onclick="bkSetToggle('vint','gal')">Gallons</button><button class="tog" id="bk-tog-vint-book" onclick="bkSetToggle('vint','book')">Book $</button><button class="tog" id="bk-tog-vint-fmv" onclick="bkSetToggle('vint','fmv')">FMV $</button></div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-vint-gal" onclick="bkSetToggle('vint','gal')">Gallons</button><button class="tog" id="bk-tog-vint-book" onclick="bkSetToggle('vint','book')">Book $</button></div>
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-vint"></canvas></div>
@@ -1710,7 +1702,7 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="card-head">
             <span class="drag-handle" title="Drag to reorder">⠿</span>
             <div class="card-title" id="bk-var-title">Gallons by Variety</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-var-gal" onclick="bkSetToggle('var','gal')">Gallons</button><button class="tog" id="bk-tog-var-book" onclick="bkSetToggle('var','book')">Book $</button><button class="tog" id="bk-tog-var-fmv" onclick="bkSetToggle('var','fmv')">FMV $</button></div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-var-gal" onclick="bkSetToggle('var','gal')">Gallons</button><button class="tog" id="bk-tog-var-book" onclick="bkSetToggle('var','book')">Book $</button></div>
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-var"></canvas></div>
@@ -1749,7 +1741,7 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="card-head">
             <span class="drag-handle" title="Drag to reorder">⠿</span>
             <div class="card-title" id="bk-cpg-title">Wtd. Avg Cost $/Gal by Variety</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-cpg-cost" onclick="bkSetToggle('cpg','cost')">Cost</button><button class="tog" id="bk-tog-cpg-fmv" onclick="bkSetToggle('cpg','fmv')">FMV</button></div>
+            
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-cpg"></canvas></div>
@@ -1762,7 +1754,7 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="card-head">
             <span class="drag-handle" title="Drag to reorder">⠿</span>
             <div class="card-title" id="bk-reg-title">Gallons by Region</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-reg-gal" onclick="bkSetToggle('reg','gal')">Gallons</button><button class="tog" id="bk-tog-reg-book" onclick="bkSetToggle('reg','book')">Book $</button><button class="tog" id="bk-tog-reg-fmv" onclick="bkSetToggle('reg','fmv')">FMV $</button></div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-reg-gal" onclick="bkSetToggle('reg','gal')">Gallons</button><button class="tog" id="bk-tog-reg-book" onclick="bkSetToggle('reg','book')">Book $</button></div>
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-reg"></canvas></div>
@@ -4241,11 +4233,12 @@ const BK_PREF_KEY = 'kylix_bulk_prefs_v1';
 const BK_MODE_KEY = 'kylix_sales_mode_v1';
 
 const BK_COST_URL = 'https://kylixvineyards.sharepoint.com/:x:/s/ManagementReporting/IQBCHgVfVxcKT4MhzM6m-dAtAb7xQyFi-Z4NPpdczM_gOSo?e=ReMHjw';
-const BK_COST_SHEET = 'Lot Grading';   // batch code in column A, cost per gallon in column N
+const BK_COST_SHEET = 'Lot Grading';   // batch code in column A, Reviewed / Needs Grading flag in M, cost per gallon in N
 const BK = { raw: [], tracker: null, costNote: '', rows: [], src: 'snapshot', pulledAt: null, charts: {}, sortCol: null, sortDir: 1, loading: false, ready: false, note: '' };
 
 const BK_FILTERS = [
   { k: 'status',   label: 'Allocation',  all: 'All' },
+  { k: 'review',   label: 'Review Status', all: 'All' },
   { k: 'owner',    label: 'Owner',       all: 'All Owners' },
   { k: 'vintage',  label: 'Vintage',     all: 'All Vintages' },
   { k: 'variety',  label: 'Variety',     all: 'All Varieties' },
@@ -4259,8 +4252,8 @@ const BK_FILTERS = [
 const BK_SEL = {};                       // filter key -> Set of selected values (empty = all)
 BK_FILTERS.forEach(f => BK_SEL[f.k] = new Set());
 
-const BK_KPI_IDS = ['gal', 'book', 'fmv', 'unalloc', 'cpg'];
-const BK_KPI_VISIBLE = { gal: true, book: true, fmv: true, unalloc: true, cpg: false };
+const BK_KPI_IDS = ['gal', 'book', 'unalloc', 'cpg'];
+const BK_KPI_VISIBLE = { gal: true, book: true, unalloc: true, cpg: false };
 const BK_CHART_IDS = ['vint', 'donut', 'var', 'loc', 'prog', 'cpg', 'reg'];
 const BK_CHART_VISIBLE = { vint: true, donut: true, var: true, loc: true, prog: false, cpg: false, reg: false };
 const BK_TOGGLES = { vint: 'gal', donut: 'bev', var: 'gal', reg: 'gal', loc: 'gal', cpg: 'cost' };
@@ -4341,7 +4334,8 @@ function bkPrepare(raw) {
       const share = batchVol[r.batchId] > 0 ? r.gal / batchVol[r.batchId] : 0;   // Vintrace cost is per batch; split by volume
       const allocGal = Math.min(r.gal, r.allocGal || 0);
       const status = allocGal <= 0.5 ? 'Unallocated' : (allocGal >= r.gal - 0.5 ? 'Allocated' : 'Partial');
-      const t = BK.tracker && BK.tracker[String(r.batch || '').trim().toUpperCase()];
+      const te = BK.tracker && BK.tracker[String(r.batch || '').trim().toUpperCase()];
+      const t = te && te.cpg > 0 ? te.cpg : null;
       const useT = t != null;
       const book = useT ? t * r.gal : (r.cost || 0) * share;   // tracker cost/gal replaces Vintrace cost when the batch is listed
       return {
@@ -4356,9 +4350,9 @@ function bkPrepare(raw) {
         bev: bkTypeName(r.bev, r.desc),
         book,
         cpg: r.gal > 0 ? book / r.gal : 0,
-        fmv: r.grading == null ? null : r.gal * r.grading,
         allocGal, unalloc: Math.max(0, r.gal - allocGal),
         costSrc: useT ? 'Tracker' : 'Vintrace',
+        review: BK.tracker ? ((BK.tracker[String(r.batch || '').trim().toUpperCase()] || {}).review || 'Not Listed') : 'Unknown',
         status, prog: bkProgStatus(r.program), allocProd: bkAllocNames(r.allocProducts),
       };
     });
@@ -4484,7 +4478,10 @@ async function bkLoadTracker() {
     vals.forEach(row => {
       const code = String(row[0] == null ? '' : row[0]).trim();
       const n = parseFloat(String(row[13] == null ? '' : row[13]).replace(/[$,\s]/g, ''));
-      if (code && isFinite(n) && n > 0) map[code.toUpperCase()] = n;
+      const flag = String(row[12] == null ? '' : row[12]).trim();            // column M: Reviewed / Needs Grading
+      if (code && ((isFinite(n) && n > 0) || /^(reviewed|needs grading)$/i.test(flag))) {
+        map[code.toUpperCase()] = { cpg: isFinite(n) && n > 0 ? n : null, review: /^reviewed$/i.test(flag) ? 'Reviewed' : /^needs grading$/i.test(flag) ? 'Needs Grading' : '' };
+      }
     });
     if (!Object.keys(map).length) throw new Error('no batch codes with a cost/gal were found in columns A and N');
     BK.tracker = map;
@@ -4512,7 +4509,7 @@ async function bkLoad() {
     try {
       const L = await bkLoadLive();
       BK.rows = L.rows; BK.raw = L.raw; BK.pulledAt = L.at; BK.src = 'live';
-      BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
+      BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: location is blank)' : '') + '.';
     } catch (e) {
       BK.src = 'snapshot';
       BK.note = 'Live pull unavailable: ' + e.message + '.';
@@ -4529,7 +4526,7 @@ async function bkRefresh() {
   try {
     const L = await bkLoadLive();
     BK.rows = L.rows; BK.raw = L.raw; BK.pulledAt = L.at; BK.src = 'live';
-    BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
+    BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: location is blank)' : '') + '.';
   } catch (e) {
     BK.note = 'Live pull unavailable: ' + e.message + '. Showing ' + (BK.src === 'live' ? 'the last live pull' : 'the snapshot') + '.';
   }
@@ -4655,8 +4652,8 @@ function bkSetToggle(chart, val) {
 
 // ── rendering ─────────────────────────────────────────────
 const bkSum = (d, f) => d.reduce((s, r) => s + f(r), 0);
-const bkMetric = (r, m) => m === 'gal' ? r.gal : m === 'book' ? r.book : (r.fmv || 0);
-const BK_MLBL = { gal: 'Gallons', book: 'Book Value', fmv: 'FMV' };
+const bkMetric = (r, m) => m === 'gal' ? r.gal : r.book;
+const BK_MLBL = { gal: 'Gallons', book: 'Book Value' };
 const bkAxisFmt = (v, m) => m === 'gal' ? (v >= 1e6 ? (v / 1e6).toFixed(1) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(0) + 'K' : v) : fmtK(v);
 const bkTipFmt = (v, m) => m === 'gal' ? fmtN(v) + ' gal' : fmtK(v);
 
@@ -4670,9 +4667,8 @@ function bkBline(rows) {
   return rows.map(([l, v]) => `<span class="bline-label">${esc(l)}:</span><span class="bline-val">${esc(v)}</span>`).join('');
 }
 function bkRenderKpis(d) {
-  const gal = bkSum(d, r => r.gal), book = bkSum(d, r => r.book), fmv = bkSum(d, r => r.fmv || 0);
+  const gal = bkSum(d, r => r.gal), book = bkSum(d, r => r.book);
   const unal = bkSum(d, r => r.unalloc), alloc = bkSum(d, r => r.allocGal);
-  const ungradedGal = bkSum(d, r => r.fmv == null ? r.gal : 0);
   const MAIN = ['Red', 'White', 'Rosé'];
   const grp = n => n === 'Other' ? d.filter(r => !MAIN.includes(r.bev)) : d.filter(r => r.bev === n);
   const names = ['Red', 'White', 'Rosé', 'Other'];
@@ -4682,8 +4678,6 @@ function bkRenderKpis(d) {
   };
   set('gal', bkGalFmt(gal), names.map(n => [n, bkGalFmt(bkSum(grp(n), r => r.gal))]));
   set('book', bkMoney(book), names.map(n => [n, bkMoney(bkSum(grp(n), r => r.book))]));
-  set('fmv', bkMoney(fmv), [['Red', bkMoney(bkSum(grp('Red'), r => r.fmv || 0))], ['White', bkMoney(bkSum(grp('White'), r => r.fmv || 0))],
-    ['Other', bkMoney(bkSum(d.filter(r => r.bev !== 'Red' && r.bev !== 'White'), r => r.fmv || 0))], ['Ungraded', bkGalFmt(ungradedGal) + ' gal']]);
   set('unalloc', bkGalFmt(unal), [['Allocated', bkGalFmt(alloc)], ['% Alloc.', gal > 0 ? (alloc / gal * 100).toFixed(0) + '%' : '—'],
     ['Vessels', fmtN(d.length)], ['Batches', fmtN(new Set(d.map(r => r.batchId)).size)]]);
   set('cpg', gal > 0 ? '$' + (book / gal).toFixed(2) : '—', names.map(n => { const g = grp(n), gg = bkSum(g, r => r.gal); return [n, gg > 0 ? '$' + (bkSum(g, r => r.book) / gg).toFixed(2) : '—']; }));
@@ -4754,11 +4748,11 @@ function bkRenderChart(id, d) {
     document.getElementById('bk-reg-title').textContent = BK_MLBL[t] + ' by Region';
     bkStackedBar('bk-c-reg', d, r => r.region, bkTopLabels(d, 'region', t, 12), t, true);
   } else if (id === 'cpg') {
-    document.getElementById('bk-cpg-title').textContent = (t === 'cost' ? 'Wtd. Avg Cost $/Gal' : 'Wtd. Avg FMV $/Gal (graded)') + ' by Variety';
+    document.getElementById('bk-cpg-title').textContent = 'Wtd. Avg Cost $/Gal by Variety';
     const m = {};
     d.forEach(r => {
       const o = m[r.variety] || (m[r.variety] = { n: 0, g: 0 });
-      if (t === 'cost') { o.n += r.book; o.g += r.gal; } else if (r.fmv != null) { o.n += r.fmv; o.g += r.gal; }
+      o.n += r.book; o.g += r.gal;
     });
     const keys = Object.keys(m).filter(k => m[k].g > 0).sort((a, b) => m[b].n / m[b].g - m[a].n / m[a].g).slice(0, 14);
     bkMk('bk-c-cpg', {
@@ -4788,16 +4782,14 @@ function bkRenderChart(id, d) {
 const BK_COLS = [
   ['vessel', 'Vessel ID', ''], ['batch', 'Batch', ''], ['vintage', 'Vintage', ''], ['variety', 'Variety', ''], ['region', 'Region', ''],
   ['location', 'Location', ''], ['vtype', 'Vessel', ''], ['gal', 'Gallons', 'r'], ['cpg', 'Cost $/Gal', 'r'], ['book', 'Book $', 'r'],
-  ['grading', 'Grade $/Gal', 'r'], ['fmv', 'FMV $', 'r'], ['allocGal', 'Alloc. Gal', 'r'], ['status', 'Allocation', ''], ['prog', 'Program', ''], ['allocProd', 'Allocation Product', ''],
+  ['review', 'Review Status', ''], ['allocGal', 'Alloc. Gal', 'r'], ['status', 'Allocation', ''], ['prog', 'Program', ''], ['allocProd', 'Allocation Product', ''],
   ['bev', 'Type', ''], ['owner', 'Owner', ''], ['winery', 'Winery', ''], ['taxClass', 'Tax Class', ''], ['pstate', 'Product State', ''],
 ];
 function bkCell(r, k) {
   switch (k) {
     case 'gal': case 'allocGal': return fmtN(r[k]);
     case 'cpg': return r.cpg > 0 ? '$' + r.cpg.toFixed(2) + (BK.tracker && r.costSrc !== 'Tracker' ? '*' : '') : '—';
-    case 'grading': return r.grading == null ? '—' : '$' + r.grading.toFixed(2);
     case 'book': return r.book > 0 ? fmtK(r.book) : '—';
-    case 'fmv': return r.fmv == null ? '—' : fmtK(r.fmv);
     case 'status': return `<span class="pill p-${r.status === 'Allocated' ? 'alloc' : r.status === 'Partial' ? 'partial' : 'unalloc'}">${esc(r.status)}</span>`;
     default: return esc(r[k] || '');
   }
@@ -4823,9 +4815,9 @@ function bkRenderTable(d) {
   }
   document.getElementById('bk-tbl-body').innerHTML = rows.map(r =>
     '<tr>' + BK_COLS.map(([k, , c]) => `<td${c ? ' class="r"' : ''}>${bkCell(r, k)}</td>`).join('') + '</tr>').join('');
-  const tot = { gal: bkSum(d, r => r.gal), book: bkSum(d, r => r.book), fmv: bkSum(d, r => r.fmv || 0), alloc: bkSum(d, r => r.allocGal) };
+  const tot = { gal: bkSum(d, r => r.gal), book: bkSum(d, r => r.book), alloc: bkSum(d, r => r.allocGal) };
   document.getElementById('bk-tbl-foot').innerHTML = '<tr>' + BK_COLS.map(([k, , c]) => {
-    const v = k === 'vessel' ? 'Total' : k === 'gal' ? fmtN(tot.gal) : k === 'book' ? fmtK(tot.book) : k === 'fmv' ? fmtK(tot.fmv)
+    const v = k === 'vessel' ? 'Total' : k === 'gal' ? fmtN(tot.gal) : k === 'book' ? fmtK(tot.book)
       : k === 'allocGal' ? fmtN(tot.alloc) : k === 'cpg' ? (tot.gal > 0 ? '$' + (tot.book / tot.gal).toFixed(2) : '') : '';
     return `<td${c ? ' class="r"' : ''}>${v}</td>`;
   }).join('') + '</tr>';
@@ -4900,6 +4892,8 @@ function bkLoadPrefs() {
     Object.assign(BK_KPI_VISIBLE, p.kpi || {}); Object.assign(BK_CHART_VISIBLE, p.charts || {}); Object.assign(BK_TOGGLES, p.toggles || {});
     Object.entries(p.filters || {}).forEach(([k, v]) => { if (BK_SEL[k]) BK_SEL[k] = new Set(v); });
   } catch (e) { /* ignore corrupt prefs */ }
+  Object.keys(BK_TOGGLES).forEach(c => { if (BK_TOGGLES[c] === 'fmv') BK_TOGGLES[c] = c === 'cpg' ? 'cost' : 'gal'; });
+  BK_TOGGLES.cpg = 'cost';
   Object.entries(BK_TOGGLES).forEach(([c, v]) => document.querySelectorAll(`[id^="bk-tog-${c}-"]`).forEach(b => b.classList.toggle('active', b.id === `bk-tog-${c}-${v}`)));
 }
 
