@@ -4240,7 +4240,9 @@ const BK_OWNER_PREFIX = 'GLM';
 const BK_PREF_KEY = 'kylix_bulk_prefs_v1';
 const BK_MODE_KEY = 'kylix_sales_mode_v1';
 
-const BK = { rows: [], src: 'snapshot', pulledAt: null, charts: {}, sortCol: null, sortDir: 1, loading: false, ready: false, note: '' };
+const BK_COST_URL = 'https://kylixvineyards.sharepoint.com/:x:/s/ManagementReporting/IQBCHgVfVxcKT4MhzM6m-dAtAb7xQyFi-Z4NPpdczM_gOSo?e=ReMHjw';
+const BK_COST_SHEET = 'Lot Grading';   // batch code in column A, cost per gallon in column N
+const BK = { raw: [], tracker: null, costNote: '', rows: [], src: 'snapshot', pulledAt: null, charts: {}, sortCol: null, sortDir: 1, loading: false, ready: false, note: '' };
 
 const BK_FILTERS = [
   { k: 'status',   label: 'Allocation',  all: 'All' },
@@ -4339,7 +4341,9 @@ function bkPrepare(raw) {
       const share = batchVol[r.batchId] > 0 ? r.gal / batchVol[r.batchId] : 0;   // Vintrace cost is per batch; split by volume
       const allocGal = Math.min(r.gal, r.allocGal || 0);
       const status = allocGal <= 0.5 ? 'Unallocated' : (allocGal >= r.gal - 0.5 ? 'Allocated' : 'Partial');
-      const book = (r.cost || 0) * share;
+      const t = BK.tracker && BK.tracker[String(r.batch || '').trim().toUpperCase()];
+      const useT = t != null;
+      const book = useT ? t * r.gal : (r.cost || 0) * share;   // tracker cost/gal replaces Vintrace cost when the batch is listed
       return {
         ...r,
         vintage: String(r.vintage || 'NV').trim(),
@@ -4354,6 +4358,7 @@ function bkPrepare(raw) {
         cpg: r.gal > 0 ? book / r.gal : 0,
         fmv: r.grading == null ? null : r.gal * r.grading,
         allocGal, unalloc: Math.max(0, r.gal - allocGal),
+        costSrc: useT ? 'Tracker' : 'Vintrace',
         status, prog: bkProgStatus(r.program), allocProd: bkAllocNames(r.allocProducts),
       };
     });
@@ -4366,7 +4371,7 @@ function bkFromSnapshot() {
     o.allocGal = bkAllocFromText(o.allocProducts);
     return o;
   });
-  return { rows: bkPrepare(raw), at: new Date(S.pulledAt) };
+  return { raw, rows: bkPrepare(raw), at: new Date(S.pulledAt) };
 }
 
 // live pull (same logic as the GLM inventory pull: v7 vessel report + v6 products, joined on vessel name)
@@ -4448,9 +4453,50 @@ async function bkLoadLive() {
     bkVget('/v6/products/list', 'application/xml').then(r => r.text()).catch(() => null),
   ]);
   const v6 = v6xml ? bkParseV6(v6xml) : null;
-  const rows = bkPrepare(bkFromV7(v7, v6));
+  const raw = bkFromV7(v7, v6);
+  const rows = bkPrepare(raw);
   if (!rows.length) throw new Error('no GLM-owned wine found in the pull');
-  return { rows, at: new Date(), vessels: v7.length, noV6: !v6 };
+  return { raw, rows, at: new Date(), vessels: v7.length, noV6: !v6 };
+}
+
+// ── cost/gallon tracker (SharePoint workbook, Microsoft Graph) ──
+let _bkCostItem = null;
+async function bkLoadTracker() {
+  try {
+    if (typeof msalInstance === 'undefined') throw new Error('Microsoft sign-in is not available');
+    let tries = 0;
+    while (!msalInstance.getAllAccounts().length && tries++ < 240) await new Promise(r => setTimeout(r, 500));   // wait for the grape-side sign-in
+    const acct = msalInstance.getAllAccounts()[0];
+    if (!acct) throw new Error('not signed in to Microsoft 365');
+    const tok = (await msalInstance.acquireTokenSilent({ scopes: SCOPES, account: acct })).accessToken;
+    const H = { headers: { Authorization: 'Bearer ' + tok } };
+    if (!_bkCostItem) {
+      const r = await fetch('https://graph.microsoft.com/v1.0/shares/' + _sharingUrlToId(BK_COST_URL) + '/driveItem', H);
+      if (!r.ok) throw new Error('could not open the tracker file (HTTP ' + r.status + ')');
+      const it = await r.json();
+      _bkCostItem = { drive: (it.parentReference && it.parentReference.driveId) || (it.remoteItem && it.remoteItem.parentReference && it.remoteItem.parentReference.driveId), id: it.id, name: it.name };
+    }
+    const u = 'https://graph.microsoft.com/v1.0/drives/' + _bkCostItem.drive + '/items/' + _bkCostItem.id + '/workbook/worksheets/' + encodeURIComponent(BK_COST_SHEET) + '/usedRange?$select=values';
+    const r2 = await fetch(u, H);
+    if (!r2.ok) throw new Error('could not read the "' + BK_COST_SHEET + '" tab (HTTP ' + r2.status + ')');
+    const vals = (await r2.json()).values || [];
+    const map = {};
+    vals.forEach(row => {
+      const code = String(row[0] == null ? '' : row[0]).trim();
+      const n = parseFloat(String(row[13] == null ? '' : row[13]).replace(/[$,\s]/g, ''));
+      if (code && isFinite(n) && n > 0) map[code.toUpperCase()] = n;
+    });
+    if (!Object.keys(map).length) throw new Error('no batch codes with a cost/gal were found in columns A and N');
+    BK.tracker = map;
+    BK.rows = bkPrepare(BK.raw);
+    const batches = new Set(BK.rows.map(r => r.batchId)), hit = new Set(BK.rows.filter(r => r.costSrc === 'Tracker').map(r => r.batchId));
+    BK.costNote = 'Cost/gal from the cost tracker for ' + hit.size + ' of ' + batches.size + ' batches (* = no tracker entry, Vintrace cost used).';
+  } catch (e) {
+    BK.tracker = null;
+    if (BK.raw.length) BK.rows = bkPrepare(BK.raw);
+    BK.costNote = 'Cost tracker unavailable (' + e.message + '); using Vintrace cost.';
+  }
+  bkApplyData();
 }
 
 async function bkLoad() {
@@ -4459,19 +4505,20 @@ async function bkLoad() {
   try {
     if (!BK.ready) {                       // paint the snapshot immediately
       const s = bkFromSnapshot();
-      BK.rows = s.rows; BK.pulledAt = s.at; BK.src = 'snapshot';
+      BK.rows = s.rows; BK.raw = s.raw; BK.pulledAt = s.at; BK.src = 'snapshot';
       BK.note = 'Trying the live pull…';
       bkApplyData();
     }
     try {
       const L = await bkLoadLive();
-      BK.rows = L.rows; BK.pulledAt = L.at; BK.src = 'live';
+      BK.rows = L.rows; BK.raw = L.raw; BK.pulledAt = L.at; BK.src = 'live';
       BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
     } catch (e) {
       BK.src = 'snapshot';
       BK.note = 'Live pull unavailable: ' + e.message + '.';
     }
     bkApplyData();
+    bkLoadTracker();
   } finally { BK.loading = false; }
 }
 async function bkRefresh() {
@@ -4481,12 +4528,13 @@ async function bkRefresh() {
   if (label) label.textContent = 'Syncing…';
   try {
     const L = await bkLoadLive();
-    BK.rows = L.rows; BK.pulledAt = L.at; BK.src = 'live';
+    BK.rows = L.rows; BK.raw = L.raw; BK.pulledAt = L.at; BK.src = 'live';
     BK.note = L.vessels + ' vessels pulled live' + (L.noV6 ? ' (v6 list unavailable: grading and location are blank)' : '') + '.';
   } catch (e) {
     BK.note = 'Live pull unavailable: ' + e.message + '. Showing ' + (BK.src === 'live' ? 'the last live pull' : 'the snapshot') + '.';
   }
   bkApplyData();
+  await bkLoadTracker();
   if (btn) { btn.classList.remove('refreshing'); btn.removeAttribute('disabled'); }
   if (label) label.textContent = 'Refresh';
 }
@@ -4746,7 +4794,7 @@ const BK_COLS = [
 function bkCell(r, k) {
   switch (k) {
     case 'gal': case 'allocGal': return fmtN(r[k]);
-    case 'cpg': return r.cpg > 0 ? '$' + r.cpg.toFixed(2) : '—';
+    case 'cpg': return r.cpg > 0 ? '$' + r.cpg.toFixed(2) + (BK.tracker && r.costSrc !== 'Tracker' ? '*' : '') : '—';
     case 'grading': return r.grading == null ? '—' : '$' + r.grading.toFixed(2);
     case 'book': return r.book > 0 ? fmtK(r.book) : '—';
     case 'fmv': return r.fmv == null ? '—' : fmtK(r.fmv);
@@ -4788,7 +4836,7 @@ function bkRenderStatus() {
   if (!el) return;
   const when = BK.pulledAt ? BK.pulledAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
   el.className = 'bk-status ' + (BK.src === 'live' ? 'ok' : 'warn');
-  el.textContent = (BK.src === 'live' ? 'Live · ' : 'Snapshot · ') + 'Vintrace data as of ' + when + '. ' + BK.note;
+  el.textContent = (BK.src === 'live' ? 'Live · ' : 'Snapshot · ') + 'Vintrace data as of ' + when + '. ' + BK.note + (BK.costNote ? ' ' + BK.costNote : '');
   if (currentMode === 'bulk') bkSetHeader();
 }
 function bkSetHeader() {
