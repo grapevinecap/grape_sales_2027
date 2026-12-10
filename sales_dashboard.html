@@ -1371,8 +1371,8 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
         <div class="collapsible-body" id="section-bk-widgets">
           <button class="vis-btn" id="bk-vis-kpi-gal"     onclick="bkToggleWidget('gal')"><span class="vis-dot"></span>Total Gallons</button>
           <button class="vis-btn" id="bk-vis-kpi-book"    onclick="bkToggleWidget('book')"><span class="vis-dot"></span>Book Value</button>
-          <button class="vis-btn" id="bk-vis-kpi-unalloc" onclick="bkToggleWidget('unalloc')"><span class="vis-dot"></span>Unallocated Gallons</button>
           <button class="vis-btn" id="bk-vis-kpi-cpg"     onclick="bkToggleWidget('cpg')"><span class="vis-dot"></span>Wtd. Avg Cost $/Gal</button>
+          <button class="vis-btn" id="bk-vis-kpi-unalloc" onclick="bkToggleWidget('unalloc')"><span class="vis-dot"></span>Unallocated Gallons</button>
         </div>
       </div>
       <div id="section-group-bk-charts">
@@ -1382,11 +1382,11 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
         <div class="collapsible-body" id="section-bk-charts">
           <button class="vis-btn" id="bk-vis-vint"  onclick="bkToggleChart('vint')"><span class="vis-dot"></span>Gallons by Vintage</button>
           <button class="vis-btn" id="bk-vis-donut" onclick="bkToggleChart('donut')"><span class="vis-dot"></span>Gallons by Type</button>
+          <button class="vis-btn" id="bk-vis-reg"   onclick="bkToggleChart('reg')"><span class="vis-dot"></span>By Region</button>
           <button class="vis-btn" id="bk-vis-var"   onclick="bkToggleChart('var')"><span class="vis-dot"></span>By Variety</button>
           <button class="vis-btn" id="bk-vis-loc"   onclick="bkToggleChart('loc')"><span class="vis-dot"></span>By Location</button>
           <button class="vis-btn" id="bk-vis-prog"  onclick="bkToggleChart('prog')"><span class="vis-dot"></span>% Allocated by Variety</button>
           <button class="vis-btn" id="bk-vis-cpg"   onclick="bkToggleChart('cpg')"><span class="vis-dot"></span>$/Gal by Variety</button>
-          <button class="vis-btn" id="bk-vis-reg"   onclick="bkToggleChart('reg')"><span class="vis-dot"></span>By Region</button>
         </div>
       </div>
       <div class="sidebar-section-head collapsible-head" onclick="bkToggleSection('filters')">
@@ -1655,18 +1655,18 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           <div class="kpi-breakdown" id="bk-k-book-breakdown"></div>
         </div>
       </div>
-      <div class="kpi bk-kpi k-dust" id="bk-kpi-unalloc">
-        <div class="kpi-lbl">Unallocated Gallons</div>
-        <div class="kpi-body">
-          <div class="kpi-val" id="bk-k-unalloc">—</div>
-          <div class="kpi-breakdown" id="bk-k-unalloc-breakdown"></div>
-        </div>
-      </div>
       <div class="kpi bk-kpi k-wine2" id="bk-kpi-cpg">
         <div class="kpi-lbl">Wtd. Avg Cost $/Gal</div>
         <div class="kpi-body">
           <div class="kpi-val" id="bk-k-cpg">—</div>
           <div class="kpi-breakdown" id="bk-k-cpg-breakdown"></div>
+        </div>
+      </div>
+      <div class="kpi bk-kpi k-dust" id="bk-kpi-unalloc">
+        <div class="kpi-lbl">Unallocated Gallons</div>
+        <div class="kpi-body">
+          <div class="kpi-val" id="bk-k-unalloc">—</div>
+          <div class="kpi-breakdown" id="bk-k-unalloc-breakdown"></div>
         </div>
       </div>
       </div>
@@ -1693,6 +1693,19 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-donut"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chart-slot" id="bk-slot-reg">
+        <div class="card">
+          <div class="card-head">
+            <span class="drag-handle" title="Drag to reorder">⠿</span>
+            <div class="card-title" id="bk-reg-title">Gallons by Region</div>
+            <div class="toggle-wrap"><button class="tog active" id="bk-tog-reg-gal" onclick="bkSetToggle('reg','gal')">Gallons</button><button class="tog" id="bk-tog-reg-book" onclick="bkSetToggle('reg','book')">Book $</button></div>
+          </div>
+          <div class="card-body">
+            <div class="chart-std"><canvas id="bk-c-reg"></canvas></div>
           </div>
         </div>
       </div>
@@ -1745,19 +1758,6 @@ tfoot td { padding: 8px 10px; font-weight: 600; background: var(--parchment); bo
           </div>
           <div class="card-body">
             <div class="chart-std"><canvas id="bk-c-cpg"></canvas></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="chart-slot" id="bk-slot-reg">
-        <div class="card">
-          <div class="card-head">
-            <span class="drag-handle" title="Drag to reorder">⠿</span>
-            <div class="card-title" id="bk-reg-title">Gallons by Region</div>
-            <div class="toggle-wrap"><button class="tog active" id="bk-tog-reg-gal" onclick="bkSetToggle('reg','gal')">Gallons</button><button class="tog" id="bk-tog-reg-book" onclick="bkSetToggle('reg','book')">Book $</button></div>
-          </div>
-          <div class="card-body">
-            <div class="chart-std"><canvas id="bk-c-reg"></canvas></div>
           </div>
         </div>
       </div>
@@ -4252,7 +4252,7 @@ const BK_FILTERS = [
 const BK_SEL = {};                       // filter key -> Set of selected values (empty = all)
 BK_FILTERS.forEach(f => BK_SEL[f.k] = new Set());
 
-const BK_KPI_IDS = ['gal', 'book', 'unalloc', 'cpg'];
+const BK_KPI_IDS = ['gal', 'book', 'cpg', 'unalloc'];
 const BK_KPI_VISIBLE = { gal: true, book: true, unalloc: true, cpg: false };
 const BK_CHART_IDS = ['vint', 'donut', 'var', 'loc', 'prog', 'cpg', 'reg'];
 const BK_CHART_VISIBLE = { vint: true, donut: true, var: true, loc: true, prog: false, cpg: false, reg: false };
@@ -4697,6 +4697,7 @@ function bkScaleKpis() {
   });
 }
 
+function bkCatTick(v) { return this.getLabelForValue(v); }   // category axis: show the label, not the index
 function bkStackedBar(canvasId, d, keyFn, labels, metric, horizontal) {
   const ds = BK_STATUS_ORDER.map(st => ({
     label: st, backgroundColor: BK_STATUS_COLORS[st], borderRadius: 2,
@@ -4709,8 +4710,9 @@ function bkStackedBar(canvasId, d, keyFn, labels, metric, horizontal) {
       plugins: { legend: { labels: { font: { family: FONT, size: 9 }, color: '#1c1712', boxWidth: 10 } },
         tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${bkTipFmt(c.raw, metric)}` } } },
       scales: {
-        x: { stacked: true, ticks: { ...TICK_STYLE, maxRotation: horizontal ? 0 : 35, callback: horizontal ? (v => bkAxisFmt(v, metric)) : undefined }, grid: horizontal ? GRID_STYLE : { display: false } },
-        y: { stacked: true, ticks: { ...TICK_STYLE, callback: horizontal ? undefined : (v => bkAxisFmt(v, metric)) }, grid: horizontal ? { display: false } : GRID_STYLE },
+        // numeric axis gets the formatter; the category axis must NOT get a callback key (even undefined), or labels become 0,1,2…
+        x: { stacked: true, ticks: horizontal ? { ...TICK_STYLE, maxRotation: 0, callback: v => bkAxisFmt(v, metric) } : { ...TICK_STYLE, maxRotation: 35, callback: bkCatTick }, grid: horizontal ? GRID_STYLE : { display: false } },
+        y: { stacked: true, ticks: horizontal ? { ...TICK_STYLE, callback: bkCatTick } : { ...TICK_STYLE, callback: v => bkAxisFmt(v, metric) }, grid: horizontal ? { display: false } : GRID_STYLE },
       },
     },
   });
